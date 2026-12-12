@@ -57,11 +57,11 @@ const data = {
     checksum: `https://github.com/HiTechLabTN/genio/releases/download/v${version}/genio-${version}.tar.gz.sha256`,
     manifest: `https://github.com/HiTechLabTN/genio/releases/download/v${version}/genio-${version}.release.json`,
     sbom: `https://github.com/HiTechLabTN/genio/releases/download/v${version}/sbom.json`,
-    docker: "ghcr.io/hitechlabtn/genio:4.1.0",
+    docker: `ghcr.io/hitechlabtn/genio:${version}`,
   },
   platforms: {
     linux: { status: "supported", arch: ["x86_64", "aarch64"], method: "release archive + installer" },
-    docker: { status: "supported", image: "ghcr.io/hitechlabtn/genio:4.1.0" },
+    docker: { status: "supported", image: `ghcr.io/hitechlabtn/genio:${version}` },
     windows: { status: "unavailable", reason: "No signed EXE published for this release" },
     macos: { status: "unavailable", reason: "No signed DMG published for this release" },
     android: { status: "unavailable", reason: "APK requires release signing secrets (external)" },

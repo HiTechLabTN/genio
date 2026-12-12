@@ -146,7 +146,7 @@ def test_numbers_punctuation_speak():
 # Preserved paths — Qwen set unchanged, FR/EN untouched by this work
 # --------------------------------------------------------------------------- #
 def test_qwen_language_set_unchanged():
-    src = open("/data/ai_tools/genio/engines/voder/voder_service.py").read()
+    src = open(os.path.join(os.path.dirname(__file__), "..", "engines", "voder", "voder_service.py")).read()
     assert '"ar"' not in src.split("SUPPORTED_LANGUAGES")[1].split("}")[0], \
         "ar must stay out of the Qwen set (model limitation, honest 422)"
 
