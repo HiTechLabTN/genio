@@ -37,7 +37,13 @@ logger = logging.getLogger("arabic_tts")
 app = FastAPI(title="Genio Arabic TTS sidecar")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:1420",
+        "http://localhost:8098",
+        "http://127.0.0.1:1420",
+        "http://127.0.0.1:8098",
+        "https://genio.hitech.tn",
+    ],
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
@@ -128,3 +134,9 @@ def synthesize(req: SynthReq):
     return Response(content=buf.getvalue(), media_type="audio/wav",
                     headers={"Content-Disposition":
                              'attachment; filename="genio_ar_tts.wav"'})
+
+
+@app.post("/api/tts")
+def synthesize_alias(req: SynthReq):
+    """HTTPS reverse-proxy alias for https://genio.hitech.tn/api/tts."""
+    return synthesize(req)

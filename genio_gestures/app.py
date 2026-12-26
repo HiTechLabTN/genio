@@ -27,7 +27,8 @@ SYSTEM_PROMPT = GENIO_PERSONA + "\n\n" + GESTURE_VOCAB
 CHARTER_PATH = os.path.join(os.path.dirname(__file__), "../genio_client/src/assets/movement_charter.json")
 DB_PATH = os.path.join(os.path.dirname(__file__), "gestures.db")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b-instruct-q4_K_M")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "mimo-v2.6:latest")
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "32768"))
 ENABLED = os.getenv("GENIO_GESTURES_ENABLED", "1") != "0"
 
 app = FastAPI(title="Genio Gestures Composer")
@@ -290,3 +291,70 @@ async def gestures_active(request: Request):
     return {"user_id": user_id, "manifest": manifest, "states": manifest, "video_manifest": manifest}
 
 # Admin dashboard data handled in S7
+
+
+# --- MCP / Function Calling Endpoint for MiMo-V2.6 & genio-gesture ---
+GENIO_MCP_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "genio_motion_recommend",
+            "description": "Recommande un geste adapte pour l'avatar genio-gesture selon le contexte.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "context": {"type": "string", "description": "Contexte de la conversation"}
+                },
+                "required": ["context"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "genio_health",
+            "description": "Retourne l'etat du service genio-gesture et du modele Ollama actif.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+]
+
+
+@app.post("/api/v1/mcp/chat")
+async def mcp_chat(req: Request):
+    body = await req.json()
+    messages = body.get("messages") or []
+    tools = body.get("tools") or GENIO_MCP_TOOLS
+    model = body.get("model") or OLLAMA_MODEL
+    num_ctx = int(body.get("num_ctx") or os.getenv("OLLAMA_NUM_CTX", "32768"))
+
+    payload = {
+        "model": model,
+        "messages": [{"role": "system", "content": SYSTEM_PROMPT}] + messages,
+        "tools": tools,
+        "stream": False,
+        "options": {"num_ctx": num_ctx},
+    }
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            r = await client.post(f"{OLLAMA_URL}/api/chat", json=payload)
+            r.raise_for_status()
+            data = r.json()
+    except Exception as exc:
+        return JSONResponse(status_code=502, content={"ok": False, "error": str(exc)})
+
+    msg = data.get("message") or {}
+    tool_calls = msg.get("tool_calls") or []
+    executed = []
+    for call in tool_calls:
+        fn = (call.get("function") or {}).get("name")
+        args = (call.get("function") or {}).get("arguments") or {}
+        if fn == "genio_health":
+            res = {"status": "ok", "model": model, "num_ctx": num_ctx, "enabled": ENABLED}
+        elif fn == "genio_motion_recommend":
+            res = {"gesture_name": "wave_warm_tn", "context": args.get("context", "")}
+        else:
+            res = {"status": "unhandled_tool", "name": fn}
+        executed.append({"name": fn, "arguments": args, "result": res})
+
+    return {"ok": True, "model": model, "message": msg, "tool_calls_executed": executed}

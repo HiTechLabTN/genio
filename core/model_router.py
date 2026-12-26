@@ -25,6 +25,9 @@ class ModelEndpoint:
     timeout: float = 180.0
     priority: int = 0
     backend: str = "OLLAMA_LOCAL"
+    num_ctx: int = 8192
+    think: bool = False
+    keep_alive: str = "10m"
 
 
 class Backend:
@@ -91,6 +94,9 @@ class ModelRouter:
                 model=cfg.ollama.primary_model,
                 timeout=180.0,
                 priority=0,
+                num_ctx=cfg.ollama.num_ctx,
+                think=False,
+                keep_alive="10m",
             ),
             *[ModelEndpoint(
                 name=f"ollama-backup-{i}",
@@ -98,6 +104,9 @@ class ModelRouter:
                 model=m,
                 timeout=120.0,
                 priority=i + 1,
+                num_ctx=cfg.ollama.backup_num_ctx,
+                think=False,
+                keep_alive="5m",
             ) for i, m in enumerate(cfg.ollama.backup_models)],
         ]
         if cfg.openrouter.api_key:
@@ -250,9 +259,17 @@ class ModelRouter:
                     self._call_chat_endpoint(ep, messages, cancel_event),
                     timeout=turn_timeout,
                 )
-                if content or eval_count:
+                # An empty assistant message is a failed turn, never a success:
+                # thinking-only models (or a truncated generation) would
+                # otherwise masquerade as a valid reply and stall AgentLoop.
+                if content and content.strip():
                     self._mark_success(ep)
                     return content, eval_count, tok_per_s
+                self._mark_failure(ep)
+                errors.append(f"{ep.name}: empty assistant content")
+                logger.warning(f"[router] {ep.name} returned empty content, "
+                               f"failing over")
+                continue
             except asyncio.TimeoutError:
                 # Phase 1 v2.1: watchdog — turn exceeded GENIO_MODEL_TURN_TIMEOUT.
                 logger.warning(f"[router] ⏱ {ep.name} exceeded turn timeout "
@@ -283,7 +300,14 @@ class ModelRouter:
                 "model": ep.model,
                 "messages": messages,
                 "stream": False,
-                "options": {"temperature": 0.3},
+                # Qwen3.5-family models (OpenFrogNano) default to thinking,
+                # which can burn the whole budget and return empty content.
+                "think": bool(ep.think),
+                "keep_alive": ep.keep_alive,
+                "options": {
+                    "temperature": 0.3,
+                    "num_ctx": int(ep.num_ctx),
+                },
             }
         else:
             url = f"{ep.base_url}/chat/completions"

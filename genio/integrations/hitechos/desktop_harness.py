@@ -26,15 +26,18 @@ class ClientState:
 class DesktopHarness:
     """Simulated desktop client driving the documented contracts."""
 
-    def __init__(self, api_base, ws_url=None):
+    def __init__(self, api_base, ws_url=None, api_key=None):
         self.api_base = api_base.rstrip("/")
         self.ws_url = ws_url
+        self.api_key = api_key
         self.state = ClientState()
 
     def _get(self, path, timeout=8):
         import urllib.request
         try:
-            with urllib.request.urlopen(self.api_base + path, timeout=timeout) as r:
+            headers = {"X-API-Key": self.api_key} if self.api_key else {}
+            req = urllib.request.Request(self.api_base + path, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 import json
                 return r.status, json.loads(r.read(20000).decode())
         except Exception as e:
@@ -72,18 +75,32 @@ class DesktopHarness:
             import json
             import websockets
 
-            async def _run():
-                async with websockets.connect(self.ws_url) as ws:
-                    await ws.send(json.dumps({"action": "prompt", "text": text}))
-                    async for raw in ws:
-                        ev = json.loads(raw)
-                        if ev.get("type") == "answer":
-                            return {"status": "responded",
-                                    "text": str(ev.get("text", ""))[:500]}
-                        if ev.get("type") == "error":
-                            return {"status": "error",
-                                    "detail": str(ev)[:200]}
+            async def _session(ws):
+                await ws.send(json.dumps({"action": "prompt", "text": text}))
+                async for raw in ws:
+                    ev = json.loads(raw)
+                    if ev.get("type") == "answer":
+                        return {"status": "responded",
+                                "text": str(ev.get("text", ""))[:500]}
+                    if ev.get("type") == "error":
+                        return {"status": "error",
+                                "detail": str(ev)[:200]}
                 return {"status": "error", "detail": "stream ended without answer"}
+
+            async def _run():
+                headers = {"X-API-Key": self.api_key} if self.api_key else {}
+                try:
+                    # websockets >= 14
+                    async with websockets.connect(
+                            self.ws_url, additional_headers=headers) as ws:
+                        return await _session(ws)
+                except TypeError as exc:
+                    if "header" not in str(exc):
+                        raise
+                    # websockets legacy (<= 13)
+                    async with websockets.connect(
+                            self.ws_url, extra_headers=headers) as ws:
+                        return await _session(ws)
 
             return asyncio.run(asyncio.wait_for(_run(), timeout))
         except Exception as e:

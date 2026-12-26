@@ -28,11 +28,17 @@ DEFAULT_JARVIS_TOUNSI = (
 
 @dataclass(frozen=True)
 class OllamaConfig:
-    base_url: str = field(default_factory=lambda: _env("OLLAMA_BASE_URL", "http://100.85.172.4:11434"))
+    base_url: str = field(default_factory=lambda: _env("OLLAMA_BASE_URL") or _env("GENIO_OLLAMA_URL") or "http://100.85.172.4:11434")
     router_url: str = field(default_factory=lambda: _env("GENIO_OLLAMA_ROUTER_URL", "http://100.85.172.4:11435"))
-    primary_model: str = field(default_factory=lambda: _env("GENIO_OLLAMA_MODEL", "qwen3-vl:8b"))
-    backup_models: tuple = ("qwen2.5-coder:14b-32k", "lfm3-omni:latest", "gemma4:12b-32k")
-    num_ctx: int = 8192
+    primary_model: str = field(default_factory=lambda: _env("GENIO_OLLAMA_MODEL", "openfrognano-4b:32k"))
+    backup_models: tuple = field(default_factory=lambda: tuple(
+        m.strip() for m in _env(
+            "GENIO_OLLAMA_BACKUP_MODELS",
+            "qwen2.5-coder:7b,gemma4:12b-32k,qwen2.5-coder:14b-32k",
+        ).split(",") if m.strip()
+    ))
+    num_ctx: int = field(default_factory=lambda: int(_env("GENIO_OLLAMA_NUM_CTX", "32768")))
+    backup_num_ctx: int = field(default_factory=lambda: int(_env("GENIO_OLLAMA_BACKUP_NUM_CTX", "8192")))
     temperature: float = 0.6
     system_prompt: str = field(default_factory=lambda: _env("GENIO_SYSTEM_PROMPT", DEFAULT_JARVIS_TOUNSI))
 

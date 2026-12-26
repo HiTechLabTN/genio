@@ -109,7 +109,10 @@ def test_hostile_loop_completes_with_answer(monkeypatch):
 
 def test_model_down_no_crash(monkeypatch):
     monkeypatch.setenv("GENIO_MODEL_TURN_TIMEOUT", "3")
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
     monkeypatch.setenv("GENIO_OLLAMA_URL", "http://127.0.0.1:9")
+    import config as cfg_module
+    monkeypatch.setattr(cfg_module, "_config", None)
 
     async def _collect():
         loop = AgentLoop(session_id=None)

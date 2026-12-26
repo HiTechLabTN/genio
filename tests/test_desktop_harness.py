@@ -31,9 +31,24 @@ needs_live_api = pytest.mark.skipif(
     not _api_up(), reason="live Genio API absent (CI sans services)")
 
 
+def _test_api_key():
+    """Clé API pour les services live : env d'abord, sinon fichier local 600."""
+    key = os.environ.get("GENIO_TEST_API_KEY") or os.environ.get("GENIO_API_KEY")
+    if key:
+        return key.strip()
+    key_file = ROOT / ".genio_api_key"
+    if key_file.is_file():
+        return key_file.read_text(encoding="utf-8").strip()
+    return None
+
+
+def _harness(api=API, ws=WS):
+    return DesktopHarness(api, ws, api_key=_test_api_key())
+
+
 @needs_live_api
 def test_discover_reports_honest_state():
-    h = DesktopHarness(API, WS)
+    h = _harness()
     d = h.discover()
     assert d["connected"] is True
     assert isinstance(d["capabilities"], list)
@@ -43,7 +58,7 @@ def test_discover_reports_honest_state():
 
 @needs_live_api
 def test_chat_end_to_end():
-    h = DesktopHarness(API, WS)
+    h = _harness()
     h.discover()
     r = h.chat("عسلامة")
     assert r["status"] == "responded" and r["text"]
@@ -56,5 +71,5 @@ def test_offline_and_reconnect():
     assert d["connected"] is False
     assert h.chat("hi")["status"] == "offline"
     assert h.reconnect(tries=1, delay=0.1) is False
-    h2 = DesktopHarness(API, WS)
+    h2 = _harness()
     assert h2.reconnect(tries=3, delay=0.5) is True

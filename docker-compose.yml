@@ -4,7 +4,7 @@ services:
   genio-core:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.web
     container_name: genio-core
     environment:
       - OLLAMA_BASE_URL=http://ollama:11434

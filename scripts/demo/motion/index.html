@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" href="data:," />
+<title>Genio — Motion Demo</title>
+<style>
+  @font-face { font-family: "Orbitron"; src: url("../../../genio_client/public/fonts/orbitron-400.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: "Orbitron"; src: url("../../../genio_client/public/fonts/orbitron-700.woff2") format("woff2"); font-weight: 700; }
+  @font-face { font-family: "Orbitron"; src: url("../../../genio_client/public/fonts/orbitron-900.woff2") format("woff2"); font-weight: 900; }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; background: #020814; }
+  body {
+    font-family: "Noto Kufi Arabic", "Noto Sans Arabic", "DejaVu Sans", sans-serif;
+    color: #f8fafc;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: "Orbitron", "DejaVu Sans Mono", monospace; }
+  #stage { position: relative; width: 1280px; height: 720px; overflow: hidden; background: #020814; }
+
+  /* ---------- ambient background ---------- */
+  #grid {
+    position: absolute; inset: -80px;
+    background-image:
+      linear-gradient(rgba(56,189,248,.075) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56,189,248,.075) 1px, transparent 1px);
+    background-size: 64px 64px;
+    -webkit-mask-image: radial-gradient(ellipse 72% 68% at 50% 46%, #000 20%, transparent 82%);
+    mask-image: radial-gradient(ellipse 72% 68% at 50% 46%, #000 20%, transparent 82%);
+    will-change: background-position;
+  }
+  .orb { position: absolute; border-radius: 50%; filter: blur(95px); pointer-events: none; will-change: transform; }
+  #orbA { width: 520px; height: 520px; left: -120px; top: -160px; background: radial-gradient(circle, rgba(34,211,238,.34), rgba(34,211,238,0) 68%); }
+  #orbB { width: 560px; height: 560px; right: -160px; top: 120px; background: radial-gradient(circle, rgba(59,130,246,.32), rgba(59,130,246,0) 68%); }
+  #orbC { width: 480px; height: 480px; left: 430px; bottom: -260px; background: radial-gradient(circle, rgba(139,92,246,.26), rgba(139,92,246,0) 68%); }
+  #pattern { position: absolute; inset: -160px; opacity: .075; will-change: transform; }
+  #vignette {
+    position: absolute; inset: 0; pointer-events: none; z-index: 60;
+    background: radial-gradient(ellipse 78% 74% at 50% 48%, rgba(2,8,20,0) 46%, rgba(1,5,13,.78) 100%);
+  }
+  #noise {
+    position: absolute; inset: 0; pointer-events: none; z-index: 61; opacity: .05; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  }
+  #fadeout { position: absolute; inset: 0; z-index: 80; background: #01050d; opacity: 0; pointer-events: none; }
+
+  /* ---------- reusable ---------- */
+  .scene { position: absolute; inset: 0; z-index: 2; opacity: 0; visibility: hidden; will-change: opacity, transform, filter; }
+  .kicker {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 13px; font-weight: 700; letter-spacing: .02em; color: #67e8f9;
+    padding: 7px 14px; border-radius: 999px;
+    background: rgba(34,211,238,.075); border: 1px solid rgba(34,211,238,.25);
+  }
+  .kicker i { width: 6px; height: 6px; border-radius: 50%; background: #22d3ee; box-shadow: 0 0 12px #22d3ee; display: inline-block; }
+  .grad-text {
+    background: linear-gradient(100deg, #f8fafc 0%, #bae6fd 45%, #22d3ee 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .logo-tile {
+    position: relative; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(140deg, #22d3ee 0%, #3b82f6 55%, #7c3aed 120%);
+    box-shadow: 0 0 0 1px rgba(255,255,255,.25) inset, 0 18px 55px rgba(34,211,238,.38), 0 0 80px rgba(59,130,246,.25);
+  }
+
+  /* ================= SCENE 1 — INTRO ================= */
+  #s1 .wrap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding-top: 96px; }
+  #ring1, #ring2, #ring3 { position: absolute; border-radius: 50%; pointer-events: none; will-change: transform; }
+  #ring1 { width: 430px; height: 430px; top: 104px; left: 425px; border: 1px solid rgba(34,211,238,.16); border-top-color: rgba(34,211,238,.72); border-right-color: rgba(59,130,246,.4); }
+  #ring2 { width: 560px; height: 560px; top: 39px; left: 360px; border: 1px dashed rgba(96,165,250,.2); }
+  #ring3 { width: 720px; height: 720px; top: -41px; left: 280px; border: 1px solid rgba(139,92,246,.11); border-bottom-color: rgba(139,92,246,.42); }
+  #s1-logo { width: 122px; height: 122px; border-radius: 34px; margin-top: 40px; }
+  #s1-logo svg { width: 64px; height: 64px; }
+  #s1-title { margin-top: 30px; font-size: 118px; line-height: 1.18; font-weight: 700; letter-spacing: 0; text-shadow: 0 10px 60px rgba(34,211,238,.28); }
+  #s1-latin { margin-top: 2px; font-size: 23px; font-weight: 700; letter-spacing: .52em; padding-left: .52em; color: #67e8f9; text-shadow: 0 0 30px rgba(34,211,238,.55); }
+  #s1-line { margin-top: 18px; height: 2px; width: 0; background: linear-gradient(90deg, transparent, #22d3ee, #818cf8, transparent); border-radius: 2px; }
+  #s1-tag { margin-top: 20px; font-size: 25px; font-weight: 500; color: #cbd5e1; letter-spacing: .01em; }
+  #s1-tag b { color: #fff; font-weight: 700; }
+  #s1-chips { margin-top: 26px; display: flex; gap: 12px; direction: rtl; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #dbeafe;
+    padding: 10px 18px; border-radius: 999px; background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.11);
+    box-shadow: 0 10px 30px rgba(0,0,0,.25); backdrop-filter: blur(12px);
+  }
+  .chip i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+  /* ================= SCENE 2 — KEY GATE ================= */
+  #s2 .phone-wrap { position: absolute; left: 170px; top: 60px; width: 290px; height: 600px; will-change: transform; }
+  .phone {
+    position: relative; width: 100%; height: 100%; border-radius: 46px; padding: 9px;
+    background: linear-gradient(150deg, #334155 0%, #0b1220 38%, #1e293b 100%);
+    box-shadow: 0 0 0 1px rgba(148,163,184,.32), 0 42px 90px rgba(0,0,0,.66), 0 0 70px rgba(34,211,238,.17);
+  }
+  .phone::before {
+    content: ""; position: absolute; right: -4px; top: 130px; width: 3px; height: 64px; border-radius: 2px; background: #334155;
+  }
+  .phone-screen { position: relative; width: 100%; height: 100%; border-radius: 38px; overflow: hidden; background: #020b1e; }
+  .phone-glare {
+    position: absolute; inset: 0; border-radius: 38px; pointer-events: none; z-index: 6;
+    background: linear-gradient(118deg, rgba(255,255,255,.12) 0%, rgba(255,255,255,.02) 22%, transparent 42%);
+  }
+  #s2-float { width: 100%; height: 100%; will-change: transform; }
+  #s2-scan {
+    position: absolute; left: 0; right: 0; height: 120px; z-index: 5; top: 0;
+    background: linear-gradient(180deg, transparent, rgba(34,211,238,.16) 55%, rgba(34,211,238,.55) 100%);
+    border-bottom: 1px solid rgba(103,232,249,.75); box-shadow: 0 10px 30px rgba(34,211,238,.28);
+    mix-blend-mode: screen; opacity: 0; will-change: transform, opacity;
+  }
+  #s2-lockchip {
+    position: absolute; left: 98px; top: 118px; z-index: 8; display: flex; align-items: center; gap: 10px;
+    padding: 10px 15px; border-radius: 16px; direction: rtl;
+    background: rgba(6,16,36,.78); border: 1px solid rgba(34,211,238,.35); backdrop-filter: blur(16px);
+    box-shadow: 0 14px 40px rgba(0,0,0,.5), 0 0 28px rgba(34,211,238,.18);
+  }
+  #s2-lockchip .dot { width: 30px; height: 30px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: rgba(34,211,238,.14); color: #67e8f9; }
+  #s2-lockchip b { display: block; font-size: 12.5px; color: #f1f5f9; line-height: 1.4; }
+  #s2-lockchip span { display: block; font-size: 10.5px; color: #94a3b8; line-height: 1.4; }
+  #s2-text { position: absolute; right: 76px; top: 128px; width: 610px; direction: rtl; text-align: right; }
+  #s2-title { margin-top: 18px; font-size: 52px; font-weight: 700; line-height: 1.42; letter-spacing: -.01em; }
+  #s2-rule { margin-top: 14px; margin-right: 0; margin-left: auto; height: 2px; width: 0; background: linear-gradient(270deg, #22d3ee, rgba(129,140,248,.1)); border-radius: 2px; }
+  #s2-feats { margin-top: 24px; display: flex; flex-direction: column; gap: 14px; }
+  .feat {
+    display: flex; align-items: center; gap: 16px; direction: rtl;
+    padding: 13px 16px; border-radius: 18px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.075);
+    will-change: transform, opacity;
+  }
+  .feat .ic { width: 42px; height: 42px; flex: 0 0 42px; border-radius: 13px; display: flex; align-items: center; justify-content: center; }
+  .feat b { display: block; font-size: 17px; font-weight: 700; color: #f8fafc; line-height: 1.5; }
+  .feat span { display: block; font-size: 12.5px; color: #94a3b8; line-height: 1.6; }
+
+  /* ================= SCENE 3 — COMMAND CENTER ================= */
+  #s3-phone-wrap { position: absolute; left: 866px; top: 58px; width: 290px; height: 600px; will-change: transform; }
+  #s3-float { width: 100%; height: 100%; will-change: transform; }
+  .phone-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: opacity, transform; }
+  .tap-card {
+    position: absolute; left: 2.6%; top: 40.1%; width: 94.8%; height: 9.5%; z-index: 4; border-radius: 14px;
+    border: 1.5px solid rgba(34,211,238,.9); box-shadow: 0 0 0 4px rgba(34,211,238,.14), 0 0 34px rgba(34,211,238,.35);
+    opacity: 0; will-change: opacity;
+  }
+  .tap {
+    position: absolute; left: 50%; top: 44.7%; width: 44px; height: 44px; margin: -22px 0 0 -22px; z-index: 5;
+    border-radius: 50%; pointer-events: none; opacity: 0; will-change: transform, opacity;
+  }
+  .tap::before, .tap::after { content: ""; position: absolute; inset: 0; border-radius: 50%; }
+  .tap::before { background: rgba(34,211,238,.22); border: 1.5px solid rgba(103,232,249,.95); box-shadow: 0 0 26px rgba(34,211,238,.55); }
+  .tap::after { border: 2px solid rgba(34,211,238,.7); }
+  #s3-text { position: absolute; left: 70px; top: 80px; width: 700px; direction: rtl; text-align: right; }
+  #s3-title { margin-top: 16px; font-size: 43px; font-weight: 700; line-height: 1.46; }
+  #s3-sub { margin-top: 8px; font-size: 16px; color: #94a3b8; line-height: 1.7; }
+  #typed-box {
+    margin-top: 20px; margin-right: auto; width: 610px; direction: rtl;
+    padding: 15px 18px; border-radius: 18px; background: linear-gradient(135deg, rgba(34,211,238,.11), rgba(59,130,246,.06));
+    border: 1px solid rgba(34,211,238,.26); box-shadow: 0 16px 44px rgba(0,0,0,.32);
+    display: flex; align-items: center; gap: 12px;
+  }
+  #typed-box .send-ic { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: linear-gradient(140deg,#22d3ee,#3b82f6); color: #04111f; }
+  #typed-content { flex: 1; text-align: right; }
+  #typed-label { display: block; font-size: 10.5px; color: #67e8f9; font-weight: 600; letter-spacing: .01em; margin-bottom: 2px; }
+  #typed-text { display: block; font-size: 16px; font-weight: 600; color: #f1f5f9; line-height: 1.6; white-space: nowrap; overflow: hidden; }
+  #typed-cursor { display: inline-block; width: 2px; height: 17px; background: #67e8f9; margin-right: 3px; vertical-align: -3px; animation: none; }
+  #steps { margin-top: 18px; width: 610px; margin-right: auto; display: flex; flex-direction: column; gap: 9px; }
+  .step {
+    display: flex; align-items: center; gap: 13px; direction: rtl; padding: 11px 14px; border-radius: 15px;
+    background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.065); opacity: .36;
+    transition: none; will-change: transform, opacity;
+  }
+  .step .num {
+    width: 30px; height: 30px; flex: 0 0 30px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+    font-family: "Orbitron", monospace; font-size: 12px; font-weight: 700; color: #94a3b8;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.09);
+  }
+  .step.on { opacity: 1; background: rgba(34,211,238,.075); border-color: rgba(34,211,238,.36); box-shadow: 0 10px 32px rgba(0,0,0,.28), 0 0 26px rgba(34,211,238,.08); }
+  .step.on .num { color: #04111f; background: linear-gradient(140deg,#22d3ee,#3b82f6); border-color: transparent; box-shadow: 0 0 18px rgba(34,211,238,.4); }
+  .step.passed { opacity: .8; }
+  .step.passed .num { color: #6ee7b7; background: rgba(16,185,129,.14); border-color: rgba(16,185,129,.3); }
+  .step b { display: block; font-size: 15.5px; font-weight: 700; color: #f8fafc; line-height: 1.55; }
+  .step span { display: block; font-size: 11.5px; color: #94a3b8; line-height: 1.55; }
+  #result-pill {
+    position: absolute; left: 760px; top: 545px; z-index: 5; display: flex; align-items: center; gap: 8px;
+    padding: 9px 16px; border-radius: 999px; direction: rtl; font-size: 12.5px; font-weight: 700; color: #a7f3d0;
+    background: rgba(6,24,28,.85); border: 1px solid rgba(52,211,153,.35); box-shadow: 0 14px 36px rgba(0,0,0,.45), 0 0 26px rgba(52,211,153,.13);
+    opacity: 0; will-change: transform, opacity; backdrop-filter: blur(14px);
+  }
+
+  /* ================= SCENE 4 — METRICS ================= */
+  #s4-head { position: absolute; top: 54px; right: 0; left: 0; text-align: center; direction: rtl; }
+  #s4-title { margin-top: 14px; font-size: 44px; font-weight: 700; line-height: 1.4; }
+  #s4-sub { margin-top: 4px; font-size: 15px; color: #94a3b8; }
+  #cards { position: absolute; left: 78px; top: 214px; width: 1124px; display: flex; gap: 22px; direction: rtl; }
+  .metric {
+    position: relative; width: 264px; height: 320px; border-radius: 28px; padding: 22px 18px 18px;
+    background: linear-gradient(170deg, rgba(255,255,255,.075), rgba(255,255,255,.022));
+    border: 1px solid rgba(255,255,255,.09); box-shadow: 0 24px 60px rgba(0,0,0,.36);
+    display: flex; flex-direction: column; align-items: center; direction: rtl; overflow: hidden;
+    will-change: transform, opacity;
+  }
+  .metric::before { content: ""; position: absolute; inset: 0; border-radius: 28px; padding: 1px; background: linear-gradient(160deg, var(--c1), transparent 45%, transparent 65%, var(--c2)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: .7; pointer-events: none; }
+  .ring-wrap { position: relative; width: 172px; height: 172px; flex: 0 0 172px; }
+  .ring-wrap svg { width: 172px; height: 172px; transform: rotate(-90deg); }
+  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; direction: ltr; }
+  .metric .val { font-family: "Orbitron", monospace; font-size: 40px; font-weight: 700; color: #fff; letter-spacing: -.02em; line-height: 1; text-shadow: 0 0 26px var(--glow); }
+  .metric .unit { margin-top: 5px; font-family: "Orbitron", monospace; font-size: 12px; font-weight: 700; letter-spacing: .16em; color: var(--c1); text-transform: uppercase; }
+  .metric .label { margin-top: 14px; font-size: 18px; font-weight: 700; color: #f1f5f9; line-height: 1.5; text-align: center; }
+  .metric .sub { margin-top: 4px; font-size: 11.5px; color: #94a3b8; line-height: 1.6; text-align: center; direction: ltr; font-family: "DejaVu Sans Mono", monospace; }
+  .eq { position: absolute; bottom: 0; left: 0; right: 0; height: 34px; display: flex; align-items: flex-end; justify-content: center; gap: 4px; opacity: .4; }
+  .eq i { width: 4px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, var(--c1), transparent); display: block; }
+  #s4-chips { position: absolute; left: 0; right: 0; top: 572px; display: flex; justify-content: center; gap: 12px; direction: rtl; }
+  .s4-chip { display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: #dbeafe; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); will-change: transform, opacity; }
+  .s4-chip i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+  /* ================= SCENE 5 — ARCHITECTURE ================= */
+  #s5-browser-wrap { position: absolute; left: 72px; top: 138px; width: 768px; height: 486px; perspective: 1400px; will-change: transform, opacity; }
+  #s5-browser {
+    width: 100%; height: 100%; border-radius: 18px; overflow: hidden;
+    background: #060d1e; border: 1px solid rgba(148,163,184,.24);
+    box-shadow: 0 46px 100px rgba(0,0,0,.62), 0 0 80px rgba(34,211,238,.1);
+    transform: rotateY(7deg) rotateX(1.2deg) rotateZ(-.6deg);
+    transform-style: preserve-3d;
+  }
+  .browser-bar { height: 36px; display: flex; align-items: center; gap: 7px; padding: 0 14px; background: #0b1428; border-bottom: 1px solid rgba(255,255,255,.07); direction: ltr; }
+  .browser-bar .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .browser-url { margin-left: 14px; flex: 1; height: 22px; border-radius: 7px; background: rgba(255,255,255,.055); display: flex; align-items: center; justify-content: center; font-family: "Orbitron", monospace; font-size: 10px; letter-spacing: .08em; color: #7dd3fc; }
+  #s5-browser img { width: 100%; height: calc(100% - 36px); object-fit: cover; object-position: top center; display: block; }
+  #s5-glow { position: absolute; left: 90px; top: 520px; width: 700px; height: 70px; background: radial-gradient(ellipse at center, rgba(34,211,238,.24), transparent 70%); filter: blur(22px); opacity: .7; }
+  #s5-caption { position: absolute; left: 118px; top: 596px; padding: 8px 15px; border-radius: 12px; background: rgba(6,16,36,.82); border: 1px solid rgba(255,255,255,.1); font-size: 12px; color: #cbd5e1; direction: rtl; display: flex; align-items: center; gap: 8px; backdrop-filter: blur(12px); }
+  #s5-caption i { width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 10px #34d399; display: inline-block; }
+  #s5-text { position: absolute; right: 70px; top: 50px; width: 356px; direction: rtl; text-align: right; }
+  #s5-title { margin-top: 12px; font-size: 37px; font-weight: 700; line-height: 1.45; }
+  #arch { margin-top: 16px; position: relative; display: flex; flex-direction: column; gap: 8px; }
+  #arch-line { position: absolute; right: 25px; top: 32px; bottom: 32px; width: 2px; background: linear-gradient(180deg, rgba(34,211,238,.05), rgba(34,211,238,.42), rgba(139,92,246,.05)); z-index: 0; }
+  #arch-pulse { position: absolute; right: 21px; top: 0; width: 10px; height: 10px; border-radius: 50%; background: #67e8f9; box-shadow: 0 0 18px 4px rgba(34,211,238,.6); z-index: 0; }
+  .arch-card {
+    position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; direction: rtl;
+    padding: 9px 12px; border-radius: 15px; background: rgba(8,18,40,.86); border: 1px solid rgba(255,255,255,.085);
+    box-shadow: 0 12px 30px rgba(0,0,0,.3); will-change: transform, opacity; backdrop-filter: blur(10px);
+  }
+  .arch-card .aic { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: #04111f; font-family: "Orbitron", monospace; }
+  .arch-card b { display: block; font-size: 13.5px; font-weight: 700; color: #f8fafc; line-height: 1.5; }
+  .arch-card span { display: block; font-size: 10.5px; color: #94a3b8; line-height: 1.5; }
+
+  /* ================= SCENE 6 — OUTRO ================= */
+  #s6-pulse { position: absolute; left: 50%; top: 198px; width: 160px; height: 160px; margin: -80px 0 0 -80px; pointer-events: none; }
+  .pulse-ring { position: absolute; inset: 0; border-radius: 50%; border: 1px solid rgba(34,211,238,.42); }
+  #s6-logo { position: absolute; left: 50%; top: 198px; width: 108px; height: 108px; margin: -54px 0 0 -54px; border-radius: 30px; }
+  #s6-logo svg { width: 58px; height: 58px; }
+  #s6-content { position: absolute; left: 0; right: 0; top: 278px; display: flex; flex-direction: column; align-items: center; direction: rtl; text-align: center; }
+  #s6-title { font-size: 86px; font-weight: 700; line-height: 1.35; }
+  #s6-tag { margin-top: 2px; font-size: 25px; color: #cbd5e1; font-weight: 500; }
+  #s6-tag b { color: #fff; font-weight: 700; }
+  #s6-cta {
+    margin-top: 26px; display: inline-flex; align-items: center; gap: 12px; direction: ltr;
+    padding: 14px 30px; border-radius: 999px; background: linear-gradient(100deg, rgba(34,211,238,.2), rgba(59,130,246,.2));
+    border: 1px solid rgba(34,211,238,.5); box-shadow: 0 0 50px rgba(34,211,238,.24), 0 14px 40px rgba(0,0,0,.35);
+    font-family: "Orbitron", monospace; font-size: 21px; font-weight: 700; color: #e0f2fe; letter-spacing: .04em;
+  }
+  #s6-cta .globe { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #67e8f9; position: relative; }
+  #s6-cta .globe::before { content: ""; position: absolute; inset: 3px 8px; border-radius: 50%; border: 1.2px solid rgba(103,232,249,.75); }
+  #s6-cta .globe::after { content: ""; position: absolute; left: 2px; right: 2px; top: 50%; height: 1.2px; background: rgba(103,232,249,.8); }
+  #s6-github { margin-top: 18px; display: inline-flex; align-items: center; gap: 10px; direction: ltr; font-family: "DejaVu Sans Mono", monospace; font-size: 13.5px; color: #94a3b8; }
+  #s6-github b { color: #cbd5e1; }
+  #s6-chips { margin-top: 20px; display: flex; gap: 10px; direction: rtl; }
+  #s6-chips .chip { font-size: 12.5px; padding: 8px 15px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="grid"></div>
+  <div id="orbA" class="orb"></div>
+  <div id="orbB" class="orb"></div>
+  <div id="orbC" class="orb"></div>
+  <svg id="pattern" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#7dd3fc" stroke-width="1">
+    <defs>
+      <pattern id="octa" width="120" height="120" patternUnits="userSpaceOnUse">
+        <g transform="translate(60 60)">
+          <rect x="-34" y="-34" width="68" height="68" />
+          <rect x="-34" y="-34" width="68" height="68" transform="rotate(45)" />
+          <circle r="47" />
+          <circle r="16" />
+        </g>
+        <path d="M0 0 L120 0 M0 0 L120 120 M0 120 L120 0 M0 120 L120 0" opacity=".25"/>
+      </pattern>
+    </defs>
+    <rect width="100%" height="100%" fill="url(#octa)" />
+  </svg>
+
+  <!-- ================= SCENE 1 ================= -->
+  <section class="scene" id="s1">
+    <div id="ring1"></div><div id="ring2"></div><div id="ring3"></div>
+    <div class="wrap">
+      <div id="s1-logowrap"><div id="s1-logo" class="logo-tile">
+        <svg viewBox="0 0 64 64" fill="none" stroke="#03111f" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M32 12 C34.5 24 40 29.5 52 32 C40 34.5 34.5 40 32 52 C29.5 40 24 34.5 12 32 C24 29.5 29.5 24 32 12 Z"/>
+          <path d="M49 10 L49 18 M45 14 L53 14" stroke-width="3.4"/>
+          <circle cx="14" cy="47" r="3" fill="#03111f" stroke="none"/>
+        </svg>
+      </div></div>
+      <div id="s1-title" class="grad-text">جينيو</div>
+      <div id="s1-latin" class="mono">GENIO</div>
+      <div id="s1-line"></div>
+      <div id="s1-tag">مساعدك الذكي على السيرفر… <b>من تليفونك</b></div>
+      <div id="s1-chips">
+        <span class="chip"><i style="background:#22d3ee;box-shadow:0 0 10px #22d3ee"></i>دارجة تونسية RTL</span>
+        <span class="chip"><i style="background:#34d399;box-shadow:0 0 10px #34d399"></i>OpenFrogNano 32K</span>
+        <span class="chip"><i style="background:#a78bfa;box-shadow:0 0 10px #a78bfa"></i>100% محلي</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SCENE 2 ================= -->
+  <section class="scene" id="s2">
+    <div class="phone-wrap" id="s2-phone-wrap">
+      <div class="phone" id="s2-phone-float">
+        <div class="phone-screen">
+          <img src="../../../docs/demo/screenshots/keygate-mobile.png" alt="KeyGate" style="width:100%;height:100%;object-fit:cover;display:block" />
+          <div id="s2-scan"></div>
+          <div class="phone-glare"></div>
+        </div>
+      </div>
+      <div id="s2-lockchip">
+        <span class="dot"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+        <div><b>API Key + Bearer</b><span>المفتاح ما يظهرش في URL</span></div>
+      </div>
+    </div>
+    <div id="s2-text">
+      <div class="kicker" id="s2-kicker"><i></i>01 · دخول آمن</div>
+      <h2 id="s2-title">تحكّم كامل…<br/><span class="grad-text">بمفتاح واحد</span></h2>
+      <div id="s2-rule"></div>
+      <div id="s2-feats">
+        <div class="feat" id="f1">
+          <div class="ic" style="background:rgba(34,211,238,.13);color:#67e8f9"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+          <div><b>API Key قويّة + token قصير العمر</b><span>الـ WebSocket والـ API محميين — même عبر Cloudflare Tunnel</span></div>
+        </div>
+        <div class="feat" id="f2">
+          <div class="ic" style="background:rgba(52,211,153,.12);color:#6ee7b7"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v6c0 4.8 3.2 8.1 7.5 9.5 4.3-1.4 7.5-4.7 7.5-9.5V6L12 3Z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg></div>
+          <div><b>موافقة قبل أي عملية حسّاسة</b><span>Safety gate: nonce فريد + صلاحية محدودة + Kill switch</span></div>
+        </div>
+        <div class="feat" id="f3">
+          <div class="ic" style="background:rgba(167,139,250,.13);color:#c4b5fd"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h10M4 17h7"/><circle cx="18" cy="15" r="3"/></svg></div>
+          <div><b>تحكّم من التليفون ولا الحاسوب</b><span>RTL · دارجة · نفس الواجهة النظيفة على كل الشاشات</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SCENE 3 ================= -->
+  <section class="scene" id="s3">
+    <div id="s3-text">
+      <div class="kicker" id="s3-kicker"><i></i>02 · Command Center</div>
+      <h2 id="s3-title">اطلب بالدارجة…<br/><span class="grad-text">وخلّي الباقي علينا</span></h2>
+      <div id="s3-sub">أداة واحدة، إجابة واضحة، وكل خطوة قدّام عينيك.</div>
+      <div id="typed-box">
+        <div class="send-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4 18-7Z"/></svg></div>
+        <div id="typed-content">
+          <span id="typed-label">اكتب طلبك…</span>
+          <span id="typed-text"><span id="typed-chars"></span><span id="typed-cursor"></span></span>
+        </div>
+      </div>
+      <div id="steps">
+        <div class="step" id="st1"><div class="num">1</div><div><b>اختار مهمّة سريعة</b><span>«المساحة و RAM» — طلب حقيقي، موش ديمو</span></div></div>
+        <div class="step" id="st2"><div class="num">2</div><div><b>جينيو يخطّط وينفّذ</b><span>tool call: df -h /data &&amp;&amp; free -h</span></div></div>
+        <div class="step" id="st3"><div class="num">3</div><div><b>جاوب واضح بالعربي</b><span>2.9T مساحة حرة · 90 tok/s · 3.06 ثانية</span></div></div>
+      </div>
+    </div>
+    <div id="result-pill">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></svg>
+      إجابة حقيقية في 3.06 ثانية
+    </div>
+    <div id="s3-phone-wrap">
+      <div id="s3-float" class="phone">
+        <div class="phone-screen">
+          <img class="phone-img" id="img-command" src="../../../docs/demo/screenshots/command-mobile.png" alt="Command Center" />
+          <img class="phone-img" id="img-answer" src="../../../docs/demo/screenshots/answer-mobile.png" alt="Answer" />
+          <img class="phone-img" id="img-activity" src="../../../docs/demo/screenshots/activity-mobile.png" alt="Tool steps" />
+          <div class="tap-card" id="tap-card"></div>
+          <div class="tap" id="tap"></div>
+          <div class="phone-glare"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SCENE 4 ================= -->
+  <section class="scene" id="s4">
+    <div id="s4-head">
+      <div class="kicker" id="s4-kicker"><i></i>03 · أرقام حقيقية</div>
+      <h2 id="s4-title">سريع، محلي، <span class="grad-text">ومضمون</span></h2>
+      <div id="s4-sub">قياسات مباشرة من السيرفر — موش وعود تسويق.</div>
+    </div>
+    <div id="cards">
+      <div class="metric" id="m0" style="--c1:#22d3ee;--c2:#3b82f6;--glow:rgba(34,211,238,.45)">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 172 172">
+            <defs><linearGradient id="g0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67e8f9"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs>
+            <circle cx="86" cy="86" r="68" fill="none" stroke="rgba(255,255,255,.075)" stroke-width="9"/>
+            <circle class="ring" data-c="427.3" cx="86" cy="86" r="68" fill="none" stroke="url(#g0)" stroke-width="9" stroke-linecap="round" stroke-dasharray="427.3" stroke-dashoffset="427.3" transform="rotate(-90 86 86)"/>
+          </svg>
+          <div class="ring-center"><span class="val" id="v0">0</span><span class="unit">tok/s</span></div>
+        </div>
+        <div class="label">سرعة التوليد</div>
+        <div class="sub">openfrognano-4b:32k</div>
+        <div class="eq" id="eq0"></div>
+      </div>
+      <div class="metric" id="m1" style="--c1:#34d399;--c2:#0ea5e9;--glow:rgba(52,211,153,.4)">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 172 172">
+            <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6ee7b7"/><stop offset="1" stop-color="#0ea5e9"/></linearGradient></defs>
+            <circle cx="86" cy="86" r="68" fill="none" stroke="rgba(255,255,255,.075)" stroke-width="9"/>
+            <circle class="ring" data-c="427.3" cx="86" cy="86" r="68" fill="none" stroke="url(#g1)" stroke-width="9" stroke-linecap="round" stroke-dasharray="427.3" stroke-dashoffset="427.3" transform="rotate(-90 86 86)"/>
+          </svg>
+          <div class="ring-center"><span class="val" id="v1">0.00</span><span class="unit">sec</span></div>
+        </div>
+        <div class="label">زمن الجواب</div>
+        <div class="sub">طلب حقيقي · Tunnel public</div>
+        <div class="eq" id="eq1"></div>
+      </div>
+      <div class="metric" id="m2" style="--c1:#a78bfa;--c2:#ec4899;--glow:rgba(167,139,250,.42)">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 172 172">
+            <defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs>
+            <circle cx="86" cy="86" r="68" fill="none" stroke="rgba(255,255,255,.075)" stroke-width="9"/>
+            <circle class="ring" data-c="427.3" cx="86" cy="86" r="68" fill="none" stroke="url(#g2)" stroke-width="9" stroke-linecap="round" stroke-dasharray="427.3" stroke-dashoffset="427.3" transform="rotate(-90 86 86)"/>
+          </svg>
+          <div class="ring-center"><span class="val" id="v2">0</span><span class="unit">K ctx</span></div>
+        </div>
+        <div class="label">ذاكرة المحادثة</div>
+        <div class="sub">contexte 32768 · 4.07 GB VRAM</div>
+        <div class="eq" id="eq2"></div>
+      </div>
+      <div class="metric" id="m3" style="--c1:#fbbf24;--c2:#fb7185;--glow:rgba(251,191,36,.4)">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 172 172">
+            <defs><linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#fb7185"/></linearGradient></defs>
+            <circle cx="86" cy="86" r="68" fill="none" stroke="rgba(255,255,255,.075)" stroke-width="9"/>
+            <circle class="ring" data-c="427.3" cx="86" cy="86" r="68" fill="none" stroke="url(#g3)" stroke-width="9" stroke-linecap="round" stroke-dasharray="427.3" stroke-dashoffset="427.3" transform="rotate(-90 86 86)"/>
+          </svg>
+          <div class="ring-center"><span class="val" id="v3">0.0</span><span class="unit">TB free</span></div>
+        </div>
+        <div class="label">مساحة حرة في /data</div>
+        <div class="sub">df -h /data · 2.9T / 3.6T</div>
+        <div class="eq" id="eq3"></div>
+      </div>
+    </div>
+    <div id="s4-chips">
+      <span class="s4-chip"><i style="background:#22d3ee;box-shadow:0 0 10px #22d3ee"></i>Think désactivé → ردود أسرع</span>
+      <span class="s4-chip"><i style="background:#34d399;box-shadow:0 0 10px #34d399"></i>Failover تلقائي للموديلات</span>
+      <span class="s4-chip"><i style="background:#a78bfa;box-shadow:0 0 10px #a78bfa"></i>بدون clé exposée côté client</span>
+    </div>
+  </section>
+
+  <!-- ================= SCENE 5 ================= -->
+  <section class="scene" id="s5">
+    <div id="s5-browser-wrap">
+      <div id="s5-browser">
+        <div class="browser-bar">
+          <span class="dot" style="background:#fb7185"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#34d399"></span>
+          <div class="browser-url">genio.hitech.tn/app</div>
+        </div>
+        <img src="../../../docs/demo/screenshots/desktop-answer.png" alt="Genio desktop" />
+      </div>
+    </div>
+    <div id="s5-glow"></div>
+    <div id="s5-caption"><i></i>نفس التجربة على الحاسوب — Command Center</div>
+    <div id="s5-text">
+      <div class="kicker" id="s5-kicker"><i></i>04 · كيفاش يخدم؟</div>
+      <h2 id="s5-title">من التليفون… <span class="grad-text">للـ GPU</span></h2>
+      <div id="arch">
+        <div id="arch-line"></div>
+        <div id="arch-pulse"></div>
+        <div class="arch-card ac" id="a0"><div class="aic" style="background:linear-gradient(140deg,#22d3ee,#3b82f6)">01</div><div><b>تليفون / Web — Command Center</b><span>واجهة RTL خفيفة، PWA</span></div></div>
+        <div class="arch-card ac" id="a1"><div class="aic" style="background:linear-gradient(140deg,#38bdf8,#6366f1)">02</div><div><b>WebSocket /ws/agent</b><span>API Key → Bearer قصير العمر</span></div></div>
+        <div class="arch-card ac" id="a2"><div class="aic" style="background:linear-gradient(140deg,#818cf8,#a855f7)">03</div><div><b>FastAPI :8000 — ReAct loop</b><span>أدوات + Safety gate + Kill switch</span></div></div>
+        <div class="arch-card ac" id="a3"><div class="aic" style="background:linear-gradient(140deg,#c084fc,#ec4899)">04</div><div><b>Ollama :11434 — openfrognano-4b:32k</b><span>32K contexte · ~90 tok/s · GPU</span></div></div>
+        <div class="arch-card ac" id="a4"><div class="aic" style="background:linear-gradient(140deg,#fbbf24,#fb7185)">05</div><div><b>Cloudflare Tunnel + Tailscale</b><span>وصول آمن من أي شبكة</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SCENE 6 ================= -->
+  <section class="scene" id="s6">
+    <div id="s6-pulse"><div class="pulse-ring"></div><div class="pulse-ring"></div><div class="pulse-ring"></div></div>
+    <div id="s6-logo" class="logo-tile">
+      <svg viewBox="0 0 64 64" fill="none" stroke="#03111f" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M32 12 C34.5 24 40 29.5 52 32 C40 34.5 34.5 40 32 52 C29.5 40 24 34.5 12 32 C24 29.5 29.5 24 32 12 Z"/>
+        <path d="M49 10 L49 18 M45 14 L53 14" stroke-width="3.4"/>
+        <circle cx="14" cy="47" r="3" fill="#03111f" stroke="none"/>
+      </svg>
+    </div>
+    <div id="s6-content">
+      <div id="s6-title" class="grad-text">جينيو</div>
+      <div id="s6-tag">على السيرفر… <b>وفي جيبك.</b></div>
+      <div id="s6-cta"><span class="globe"></span><span id="s6-url">genio.hitech.tn/app</span><span id="s6-cursor" style="width:2px;height:22px;background:#67e8f9;display:inline-block"></span></div>
+      <div id="s6-github"><b>GitHub</b> · HiTechLabTN/genio · Open Source</div>
+      <div id="s6-chips">
+        <span class="chip"><i style="background:#22d3ee;box-shadow:0 0 10px #22d3ee"></i>دارجة تونسية</span>
+        <span class="chip"><i style="background:#34d399;box-shadow:0 0 10px #34d399"></i>OpenFrogNano 32K</span>
+        <span class="chip"><i style="background:#a78bfa;box-shadow:0 0 10px #a78bfa"></i>API Key + Approbation</span>
+      </div>
+    </div>
+  </section>
+
+  <div id="noise"></div>
+  <div id="vignette"></div>
+  <div id="fadeout"></div>
+</div>
+<script>
+  const DURATION = 35.2;
+  const $ = (id) => document.getElementById(id);
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const seg = (t, a, b) => clamp01((t - a) / (b - a));
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const easeOut = (x) => 1 - Math.pow(1 - clamp01(x), 3);
+  const easeInOut = (x) => { x = clamp01(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+  const backOut = (x) => { x = clamp01(x); const c1 = 1.4, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+  const pulse = (t, speed, min, max) => (Math.sin(t * speed) * .5 + .5) * (max - min) + min;
+  const C = 2 * Math.PI * 68;
+
+  // Small equalizer bars
+  const eqBars = [];
+  [0, 1, 2, 3].forEach((i) => {
+    const host = $("eq" + i);
+    for (let b = 0; b < 14; b++) {
+      const bar = document.createElement("i");
+      host.appendChild(bar);
+      eqBars.push({ el: bar, i, b });
+    }
+  });
+
+  function setScene(el, t, a, b, fadeIn = .45, fadeOut = .38) {
+    const inP = easeOut(seg(t, a, a + fadeIn));
+    const outP = easeInOut(seg(t, b - fadeOut, b));
+    const vis = inP > 0.001 && outP < 0.999;
+    el.style.visibility = vis ? "visible" : "hidden";
+    el.style.opacity = (inP * (1 - outP)).toFixed(4);
+    el.style.transform = `translate3d(0, ${(1 - inP) * 20 - outP * 14}px, 0) scale(${1 + outP * 0.018})`;
+    el.style.filter = outP > 0.02 ? `blur(${(outP * 8).toFixed(2)}px)` : "none";
+  }
+  function reveal(el, t, start, dur = .65, distY = 26, distX = 0, scaleFrom = 1) {
+    const p = easeOut(seg(t, start, start + dur));
+    el.style.opacity = p.toFixed(4);
+    el.style.transform = `translate3d(${(distX * (1 - p)).toFixed(2)}px, ${(distY * (1 - p)).toFixed(2)}px, 0) scale(${lerp(scaleFrom, 1, p).toFixed(4)})`;
+    return p;
+  }
+
+  const scenes = {
+    s1: [0, 4.45],
+    s2: [4.3, 9.45],
+    s3: [9.3, 18.25],
+    s4: [18.1, 24.45],
+    s5: [24.3, 29.85],
+    s6: [29.7, 35.2],
+  };
+
+  const ASSET = window.__GENIO_DEMO_ASSETS__ || {};
+
+  function renderAt(t) {
+    // ---------- ambient background ----------
+    $("grid").style.backgroundPosition = `0px ${((t * 7) % 64).toFixed(2)}px`;
+    $("orbA").style.transform = `translate(${Math.sin(t * .26) * 70}px, ${Math.cos(t * .21) * 46}px) scale(${1 + Math.sin(t * .4) * .06})`;
+    $("orbB").style.transform = `translate(${Math.cos(t * .23) * 80}px, ${Math.sin(t * .19) * 55}px) scale(${1 + Math.cos(t * .33) * .07})`;
+    $("orbC").style.transform = `translate(${Math.sin(t * .2 + 1) * 65}px, ${Math.cos(t * .25 + 1) * 40}px) scale(${1 + Math.sin(t * .3 + 2) * .08})`;
+    $("pattern").style.transform = `rotate(${(t * 1.1).toFixed(3)}deg) scale(1.04)`;
+
+    // ---------- scenes visibility ----------
+    for (const id of Object.keys(scenes)) {
+      const [a, b] = scenes[id];
+      setScene($(id), t, a, b);
+    }
+
+    // ================= SCENE 1 =================
+    if (t < 4.6) {
+      const pIn = seg(t, 0.12, 1.0);
+      const e = backOut(pIn);
+      $("s1-logowrap").style.opacity = easeOut(seg(t, 0.08, 0.5)).toFixed(3);
+      $("s1-logowrap").style.transform = `scale(${lerp(0.35, 1, e).toFixed(4)}) rotate(${lerp(-16, 0, easeOut(pIn)).toFixed(2)}deg)`;
+      $("ring1").style.transform = `rotate(${(t * 26).toFixed(2)}deg) scale(${pulse(t, 1.8, .985, 1.015).toFixed(4)})`;
+      $("ring2").style.transform = `rotate(${(-t * 14).toFixed(2)}deg) scale(${pulse(t, 1.1, .99, 1.02).toFixed(4)})`;
+      $("ring3").style.transform = `rotate(${(t * 8).toFixed(2)}deg)`;
+      const tp = easeOut(seg(t, 0.75, 1.45));
+      $("s1-title").style.opacity = tp.toFixed(3);
+      $("s1-title").style.transform = `translate3d(0, ${(28 * (1 - tp)).toFixed(2)}px, 0) scale(${lerp(.9, 1, tp).toFixed(4)})`;
+      $("s1-title").style.filter = `blur(${(lerp(16, 0, tp)).toFixed(2)}px)`;
+      const lp = easeOut(seg(t, 1.05, 1.7));
+      $("s1-latin").style.opacity = lp.toFixed(3);
+      $("s1-latin").style.letterSpacing = `${lerp(.9, .52, lp).toFixed(3)}em`;
+      $("s1-line").style.width = `${(easeOut(seg(t, 1.15, 1.95)) * 310).toFixed(1)}px`;
+      reveal($("s1-tag"), t, 1.45, .7, 20);
+      const chipIds = ["s1-chips"];
+      const chips = $("s1-chips").children;
+      for (let i = 0; i < chips.length; i++) {
+        const p = easeOut(seg(t, 2.15 + i * .16, 2.75 + i * .16));
+        chips[i].style.opacity = p.toFixed(3);
+        chips[i].style.transform = `translate3d(0, ${((1 - p) * 18 + Math.sin(t * 1.8 + i * .8) * 2).toFixed(2)}px, 0)`;
+      }
+    }
+
+    // ================= SCENE 2 =================
+    if (t >= 4.1 && t < 9.6) {
+      const phIn = easeOut(seg(t, 4.32, 5.25));
+      const floatY = Math.sin((t - 4.3) * 1.25) * 6;
+      const floatR = Math.sin((t - 4.3) * .7) * .6;
+      $("s2-phone-wrap").style.opacity = phIn.toFixed(3);
+      $("s2-phone-wrap").style.transform = `translate3d(0, ${(lerp(95, 0, backOut(seg(t, 4.32, 5.3))) + floatY).toFixed(2)}px, 0)`;
+      $("s2-phone-float").style.transform = `rotate(${(-4 + floatR).toFixed(2)}deg)`;
+      // scanline sweep inside the phone
+      const sp = seg(t, 5.15, 7.55);
+      $("s2-scan").style.opacity = (Math.sin(Math.PI * sp) * .95).toFixed(3);
+      $("s2-scan").style.transform = `translateY(${lerp(-120, 600, easeInOut(sp)).toFixed(1)}px)`;
+      // lock chip floats in
+      const lc = reveal($("s2-lockchip"), t, 5.55, .7, 16, 0, .88);
+      $("s2-lockchip").style.transform += ` translateY(${(Math.sin((t - 5) * 1.7) * 4).toFixed(2)}px)`;
+      reveal($("s2-kicker"), t, 4.55, .6, 16);
+      reveal($("s2-title"), t, 4.66, .75, 32);
+      $("s2-rule").style.width = `${(easeOut(seg(t, 5.0, 5.85)) * 560).toFixed(1)}px`;
+      reveal($("f1"), t, 5.25, .65, 22);
+      reveal($("f2"), t, 5.55, .65, 22);
+      reveal($("f3"), t, 5.85, .65, 22);
+    }
+
+    // ================= SCENE 3 =================
+    if (t >= 9.1 && t < 18.4) {
+      const phIn = easeOut(seg(t, 9.3, 10.15));
+      const floatY = Math.sin((t - 9.3) * 1.18) * 6;
+      const floatR = Math.sin((t - 9.3) * .62) * .7;
+      $("s3-phone-wrap").style.opacity = phIn.toFixed(3);
+      $("s3-phone-wrap").style.transform = `translate3d(0, ${(lerp(90, 0, backOut(seg(t, 9.3, 10.25))) + floatY).toFixed(2)}px, 0)`;
+      $("s3-float").style.transform = `rotate(${(2.4 + floatR).toFixed(2)}deg)`;
+
+      reveal($("s3-kicker"), t, 9.42, .6, 16);
+      reveal($("s3-title"), t, 9.54, .75, 30);
+      reveal($("s3-sub"), t, 9.72, .65, 18);
+      reveal($("typed-box"), t, 9.92, .65, 20, 0, .97);
+
+      // typing simulation
+      const prompt = "شوفلي قداش فما مساحة حرة في /data وقداش من RAM مستعملة.";
+      const typeP = seg(t, 10.25, 11.95);
+      const chars = Math.floor(easeInOut(typeP) * prompt.length + 0.0001);
+      $("typed-chars").textContent = prompt.slice(0, chars);
+      const blink = Math.floor(t * 4) % 2 === 0;
+      $("typed-cursor").style.opacity = (typeP < 1 && t > 10.1) || blink ? "1" : "0";
+      const sent = t >= 12.12;
+      $("typed-label").textContent = sent ? "✓ تصيفط — جينيو يخطّط" : "اكتب طلبك…";
+      if (sent) $("typed-cursor").style.opacity = "0";
+      $("typed-box").style.borderColor = sent ? "rgba(52,211,153,.42)" : "rgba(34,211,238,.26)";
+
+      // tap ripple + card highlight
+      const tapCardP = seg(t, 11.75, 12.12) * (1 - seg(t, 12.65, 12.9));
+      $("tap-card").style.opacity = (tapCardP * (.72 + .28 * Math.sin(t * 14))).toFixed(3);
+      const tapP = seg(t, 12.12, 12.85);
+      if (tapP > 0 && tapP < 1) {
+        $("tap").style.opacity = (Math.sin(Math.PI * tapP) * 1).toFixed(3);
+        $("tap").style.transform = `scale(${lerp(.45, 2.2, easeOut(tapP)).toFixed(3)})`;
+      } else {
+        $("tap").style.opacity = "0";
+      }
+
+      // steps activation
+      const states = [t >= 10.0, t >= 12.85, t >= 14.30];
+      ["st1", "st2", "st3"].forEach((id, i) => {
+        const el = $(id);
+        const active = states[i] && (i === 2 || !states[i + 1]);
+        const passed = states[i] && !active;
+        el.classList.toggle("on", active);
+        el.classList.toggle("passed", passed);
+        const p = easeOut(seg(t, 9.95 + i * .1, 10.5 + i * .1));
+        el.style.transform = `translate3d(0, ${((1 - p) * 16).toFixed(2)}px, 0)`;
+        el.style.opacity = active ? "1" : passed ? ".82" : (p * .38).toFixed(3);
+        el.querySelector(".num").textContent = passed ? "✓" : String(i + 1);
+      });
+
+      // phone screens crossfade: command -> answer -> activity
+      const pAns = easeInOut(seg(t, 12.90, 13.35));
+      const pAct = easeInOut(seg(t, 14.40, 14.88));
+      const opCmd = 1 - pAns;
+      const opAns = pAns * (1 - pAct);
+      const opAct = pAct;
+      const layers = [["img-command", opCmd], ["img-answer", opAns], ["img-activity", opAct]];
+      layers.forEach(([id, op], idx) => {
+        const el = $(id);
+        el.style.opacity = op.toFixed(4);
+        el.style.transform = `translate3d(${(idx === 0 ? -1 : 1) * (1 - op) * 16}px, 0, 0) scale(${lerp(.985, 1, op).toFixed(4)})`;
+      });
+
+      // result pill
+      const rp = reveal($("result-pill"), t, 15.30, .65, 18, 0, .9);
+      $("result-pill").style.transform += ` translateY(${(Math.sin((t - 15.2) * 1.8) * 3).toFixed(2)}px)`;
+    }
+
+    // ================= SCENE 4 =================
+    if (t >= 17.9 && t < 24.6) {
+      reveal($("s4-kicker"), t, 18.2, .55, 16);
+      reveal($("s4-title"), t, 18.3, .7, 26);
+      reveal($("s4-sub"), t, 18.48, .65, 16);
+      const vals = [
+        { id: "v0", target: 90, ratio: .9, fmt: (v) => String(Math.round(v)) },
+        { id: "v1", target: 3.06, ratio: .88, fmt: (v) => v.toFixed(2) },
+        { id: "v2", target: 32, ratio: .8, fmt: (v) => String(Math.round(v)) },
+        { id: "v3", target: 2.9, ratio: .76, fmt: (v) => v.toFixed(1) },
+      ];
+      for (let i = 0; i < 4; i++) {
+        const card = $("m" + i);
+        const start = 18.5 + i * .13;
+        const rp = reveal(card, t, start, .72, 46, 0, .92);
+        const startRing = 18.65 + i * .13;
+        const rpct = easeOut(seg(t, startRing, startRing + 1.45));
+        const ring = card.querySelector(".ring");
+        const total = parseFloat(ring.dataset.c);
+        ring.style.strokeDashoffset = (total * (1 - vals[i].ratio * rpct)).toFixed(2);
+        $("vals_" + i);
+        $(vals[i].id).textContent = vals[i].fmt(vals[i].target * rpct);
+        card.querySelector(".metric") // noop
+        // subtle float after entry
+        card.style.transform += ` translateY(${(Math.sin((t - 18.5) * 1.3 + i * .7) * 3).toFixed(2)}px)`;
+        // equalizer bars
+        for (const eq of eqBars) {
+          if (eq.i !== i) continue;
+          const h = 5 + Math.abs(Math.sin(t * (2.6 + eq.b * .17) + eq.b * .9 + i)) * 26 * (0.35 + rp * .65);
+          eq.el.style.height = `${h.toFixed(1)}px`;
+        }
+      }
+      ["s4-chips"].forEach(() => {});
+      const chips = $("s4-chips").children;
+      for (let i = 0; i < chips.length; i++) {
+        reveal(chips[i], t, 20.55 + i * .16, .65, 18, 0, .94);
+      }
+    }
+
+    // ================= SCENE 5 =================
+    if (t >= 24.1 && t < 30.0) {
+      const bp = reveal($("s5-browser-wrap"), t, 24.34, .85, 46, -36, .95);
+      $("s5-browser-wrap").style.opacity = bp.toFixed(3);
+      const drift = Math.sin((t - 24.3) * 1.0) * 4;
+      $("s5-browser-wrap").style.transform += ` translateY(${drift.toFixed(2)}px)`;
+      $("s5-glow").style.opacity = (bp * (.62 + .18 * Math.sin(t * 2))).toFixed(3);
+      reveal($("s5-caption"), t, 25.25, .6, 14, 0, .94);
+      reveal($("s5-kicker"), t, 24.4, .55, 16);
+      reveal($("s5-title"), t, 24.5, .7, 26);
+      for (let i = 0; i < 5; i++) {
+        const el = $("a" + i);
+        const p = easeOut(seg(t, 24.78 + i * .16, 25.38 + i * .16));
+        el.style.opacity = p.toFixed(3);
+        el.style.transform = `translate3d(${(-22 * (1 - p)).toFixed(2)}px, 0, 0) scale(${lerp(.95, 1, p).toFixed(4)})`;
+      }
+      // pulse dot travelling along connector line (starts under cards)
+      const arch = $("arch");
+      const lineTop = 32, lineH = arch.clientHeight - 64;
+      const yy = (t * .52) % 1;
+      $("arch-pulse").style.transform = `translateY(${(lineTop + yy * lineH).toFixed(1)}px)`;
+      $("arch-pulse").style.opacity = (easeOut(seg(t, 25.45, 26.0)) * (.75 + .25 * Math.sin(t * 5))).toFixed(3);
+    }
+
+    // ================= SCENE 6 =================
+    if (t >= 29.5) {
+      const rings = $("s6-pulse").children;
+      for (let i = 0; i < rings.length; i++) {
+        const cyc = ((t - 29.7) * .42 + i / 3) % 1;
+        rings[i].style.transform = `scale(${lerp(.75, 3.3, cyc).toFixed(3)})`;
+        rings[i].style.opacity = (easeOut(seg(t, 29.95, 30.4)) * (1 - cyc) * .8).toFixed(3);
+      }
+      const lp = seg(t, 29.78, 30.45);
+      const le = backOut(lp);
+      $("s6-logo").style.opacity = easeOut(seg(t, 29.74, 30.08)).toFixed(3);
+      $("s6-logo").style.transform = `scale(${lerp(.35, 1, le).toFixed(4)}) rotate(${lerp(-18, 0, easeOut(lp)).toFixed(2)}deg)`;
+      reveal($("s6-title"), t, 30.02, .72, 28, 0, .93);
+      reveal($("s6-tag"), t, 30.33, .68, 20);
+      reveal($("s6-cta"), t, 30.74, .7, 22, 0, .9);
+      $("s6-cta").style.transform += ` translateY(${(Math.sin((t - 30.7) * 1.7) * 3).toFixed(2)}px)`;
+      $("s6-cursor").style.opacity = Math.floor(t * 3.4) % 2 === 0 ? "1" : "0";
+      reveal($("s6-github"), t, 31.12, .65, 16);
+      const chips = $("s6-chips").children;
+      for (let i = 0; i < chips.length; i++) {
+        reveal(chips[i], t, 31.38 + i * .14, .62, 16, 0, .93);
+      }
+      // slow shimmer on CTA
+      const shim = ((t - 30.7) * .35) % 1;
+      $("s6-cta").style.boxShadow = `0 0 ${lerp(36, 74, pulse(t, 2.2, 0, 1)).toFixed(1)}px rgba(34,211,238,.24), 0 14px 40px rgba(0,0,0,.35)`;
+    }
+
+    // final fade out
+    $("fadeout").style.opacity = easeInOut(seg(t, 34.55, 35.15)).toFixed(3);
+  }
+
+  window.renderAt = renderAt;
+  window.DURATION = DURATION;
+  renderAt(0);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => renderAt(0));
+</script>
+</body>
+</html>
