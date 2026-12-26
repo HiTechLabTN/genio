@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hmac
 import json
 import logging
 import os
@@ -43,6 +44,9 @@ from genio_server.tools import invoke as invoke_tool
 from genio_server.tools import safe_cwd
 from genio_server.tools import computer_tool
 from genio_server.tools.safety import SAFETY
+from genio_server.server.principals import Principal, USER_ALLOWED_TOOLS
+from genio_server.server.account_store import (
+    get_account_store, is_admin_email, quota_exceeded_message)
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +86,10 @@ _SESSION_IDS: Dict[int, set] = {}
 # Phase 4 (identity): logged-in user id per WS connection (None = anonymous
 # or api-key caller). Drives session-ownership scoping, never authZ bypass.
 _WS_USERS: Dict[int, int] = {}
+# Resolved principal (role/account) per WS connection — drives role gates + quota.
+_WS_PRINCIPALS: Dict[int, Principal] = {}
+# WS actions reserved for admins (system/actuator control).
+_ADMIN_WS_ACTIONS = {"screenshot", "screen_stream", "kill", "rearm", "exec"}
 _CLEANUP_TASK: Optional[asyncio.Task] = None
 
 app = FastAPI(
@@ -226,26 +234,131 @@ async def _stop_periodic_cleanup():
 # --------------------------------------------------------------------------- #
 # Auth helpers
 # --------------------------------------------------------------------------- #
+def _master_key_matches(raw: str) -> bool:
+    return bool(API_KEY) and bool(raw) and hmac.compare_digest(raw, API_KEY)
+
+
+def _principal_from_credential(value: Optional[str]) -> Optional[Principal]:
+    """Resolve one credential (master key, member key or short-lived Bearer)."""
+    if not value or not isinstance(value, str):
+        return None
+    raw = value.strip()
+    if not raw:
+        return None
+    if raw.lower().startswith("bearer "):
+        raw = raw[7:].strip()
+        if not raw:
+            return None
+    # 1) static master key (admin, unlimited)
+    if _master_key_matches(raw):
+        return Principal(kind="master", role="admin")
+    # 2) short-lived HMAC tokens (master or member-key bound)
+    try:
+        from genio_server.server.auth_tokens import verify_token_info
+        info = verify_token_info(raw)
+    except Exception:
+        info = None
+    if info is not None:
+        if info.get("kind") == "master":
+            return Principal(kind="master", role="admin")
+        if info.get("kind") == "key":
+            try:
+                resolved = get_account_store().resolve_key_by_id(int(info["key_id"]))
+            except Exception:
+                resolved = None
+            if resolved is not None:
+                acc = resolved["account"]
+                return Principal(
+                    kind="api_key",
+                    role=str(acc.get("role") or "user"),
+                    email=acc.get("email"),
+                    account_id=int(acc["id"]),
+                    key_id=int(resolved["key_id"]),
+                    key_prefix=resolved.get("prefix"),
+                )
+        return None
+    # 3) member API key gk_<prefix>_<secret> (stored hashed in accounts.db)
+    if raw.startswith("gk_"):
+        try:
+            resolved = get_account_store().resolve_api_key(raw)
+        except Exception:
+            resolved = None
+        if resolved is not None:
+            acc = resolved["account"]
+            return Principal(
+                kind="api_key",
+                role=str(acc.get("role") or "user"),
+                email=acc.get("email"),
+                account_id=int(acc["id"]),
+                key_id=int(resolved["key_id"]),
+                key_prefix=resolved.get("prefix"),
+            )
+    return None
+
+
 def _authorized(key: Optional[str]) -> bool:
+    """Backward-compatible boolean auth check (master, Bearer, member key)."""
     if not API_KEY:
         return True
-    if bool(key) and key == API_KEY:
-        return True
-    # Phase 20 : Bearer court-terme (jamais la clé maîtresse en URL).
-    if key and key.startswith("Bearer "):
+    return _principal_from_credential(key) is not None
+
+
+async def _cookie_principal(request: Request) -> Optional[Principal]:
+    """Map a valid OAuth session cookie to a member Account principal."""
+    try:
+        cookie_hdr = request.headers.get("cookie", "")
+        if not cookie_hdr:
+            return None
+        from genio_server.server.oauth_login import get_session_user_from_cookie
+        tok = get_session_user_from_cookie(cookie_hdr)
+        if not tok:
+            return None
+        from genio_server.server.user_store import get_user_store
+        user = await get_user_store().get_session_user(tok)
+        if user is None:
+            return None
+        email = str(user.get("email") or "").strip().lower()
+        if not email:
+            email = f"{user.get('provider') or 'oauth'}-{user.get('id')}@oauth.local"
+        role = "admin" if is_admin_email(email) else "user"
+        account_id: Optional[int] = None
         try:
-            from genio_server.server.auth_tokens import verify_token
-            return verify_token(key[7:])
+            acc = get_account_store().get_or_create_account(email)
+            account_id = int(acc["id"])
+            if is_admin_email(email) or acc.get("role") == "admin":
+                role = "admin"
         except Exception:
-            return False
-    return False
+            pass
+        return Principal(kind="cookie", role=role, email=email,
+                         account_id=account_id, user_id=int(user["id"]))
+    except Exception:
+        return None
 
 
-def require_key(
+async def _resolve_http_principal(
+    request: Request,
+    x_api_key: Optional[str],
+    authorization: Optional[str],
+) -> Optional[Principal]:
+    if not API_KEY:
+        # Open dev mode (documented): still honour member keys if presented.
+        p = (_principal_from_credential(x_api_key)
+             or _principal_from_credential(authorization))
+        return p or Principal(kind="open", role="admin")
+    p = (_principal_from_credential(x_api_key)
+         or _principal_from_credential(authorization))
+    if p is not None:
+        return p
+    return await _cookie_principal(request)
+
+
+async def require_key(
+    request: Request,
     x_api_key: Optional[str] = Header(default=None),
     authorization: Optional[str] = Header(default=None),
-) -> None:
-    if not _authorized(x_api_key) and not _authorized(authorization):
+) -> Principal:
+    principal = await _resolve_http_principal(request, x_api_key, authorization)
+    if principal is None:
         try:
             from genio_server.core.telemetry import get_telemetry
             get_telemetry().emit("security.event", actor="http",
@@ -253,19 +366,67 @@ def require_key(
         except Exception:
             pass
         raise HTTPException(status_code=401, detail="invalid or missing credentials")
+    return principal
+
+
+async def require_admin(
+    principal: Principal = Depends(require_key),
+) -> Principal:
+    if not principal.is_admin:
+        try:
+            from genio_server.core.telemetry import get_telemetry
+            get_telemetry().emit("security.event", actor=principal.email or "member",
+                                 result="admin-required", decision="DENY")
+        except Exception:
+            pass
+        raise HTTPException(status_code=403, detail="admin role required")
+    return principal
+
+
+def _principal_from_ws_values(header_key: Optional[str], authz: Optional[str],
+                              query_token: Optional[str],
+                              query_key: Optional[str]) -> Optional[Principal]:
+    p = _principal_from_credential(header_key) or _principal_from_credential(authz)
+    if p is None and query_key:
+        p = _principal_from_credential(query_key)
+    if p is None and query_token:
+        p = _principal_from_credential(f"Bearer {query_token}")
+    return p
 
 
 def _ws_authorized(ws: WebSocket) -> bool:
     if not API_KEY:
         return True
-    header_key = ws.headers.get("x-api-key")
-    authz = ws.headers.get("authorization")
-    # Phase 20 : token éphémère préféré (`?token=`), clé longue `?key=` legacy.
-    query_token = ws.query_params.get("token")
-    query_key = ws.query_params.get("key")
-    return (_authorized(header_key) or _authorized(authz)
-            or _authorized(query_key)
-            or (bool(query_token) and _authorized(f"Bearer {query_token}")))
+    p = _principal_from_ws_values(
+        ws.headers.get("x-api-key"), ws.headers.get("authorization"),
+        ws.query_params.get("token"), ws.query_params.get("key"))
+    return p is not None
+
+
+# Member accounts / keys / quota / billing / admin routes.
+try:
+    from genio_server.server.account_routes import register_account_routes
+    register_account_routes(app, require_key, require_admin)
+except Exception as _accounts_exc:  # pragma: no cover
+    logging.getLogger("genio").warning(
+        "account routes unavailable: %s", _accounts_exc)
+
+
+def _session_owner_label(principal: Principal) -> Optional[str]:
+    if principal.account_id is None:
+        return None
+    return f"account:{int(principal.account_id)}"
+
+
+def _ensure_session_access(principal: Principal, sid: str) -> None:
+    if principal.is_admin or principal.account_id is None:
+        return
+    try:
+        owner = get_account_store().session_owner(sid)
+    except Exception:
+        owner = None
+    if owner is not None and owner != _session_owner_label(principal):
+        raise HTTPException(status_code=403, detail="session belongs to another account")
 
 
 # --------------------------------------------------------------------------- #
@@ -346,14 +507,28 @@ def get_safety(_: None = Depends(require_key)) -> Dict[str, Any]:
 
 
 @app.post("/api/v1/auth/token")
-def mint_auth_token(_: None = Depends(require_key)) -> Dict[str, Any]:
-    """Émet un Bearer éphémère (jamais la clé maîtresse côté client/URL)."""
+def mint_auth_token(principal: Principal = Depends(require_key)) -> Dict[str, Any]:
+    """Émet un Bearer éphémère lié au principal (jamais la clé en URL).
+
+    Master key → master Bearer; member key → Bearer bound to that key id.
+    Cookie-only sessions cannot mint API tokens (they already authorize the
+    WS handshake directly via cookie).
+    """
     try:
-        from genio_server.server.auth_tokens import mint_token
-        token, ttl = mint_token()
+        from genio_server.server.auth_tokens import mint_token, mint_token_for
+        if principal.key_id is not None:
+            token, ttl = mint_token_for(int(principal.key_id))
+        elif principal.kind in ("master", "open"):
+            token, ttl = mint_token()
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="cookie session cannot mint an API token",
+            )
     except RuntimeError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return {"token": token, "expires_in_s": ttl, "scheme": "Bearer"}
+    return {"token": token, "expires_in_s": ttl, "scheme": "Bearer",
+            "role": principal.role}
 
 
 def _public_error(exc: BaseException, prefix: str) -> str:
@@ -368,7 +543,7 @@ def _public_error(exc: BaseException, prefix: str) -> str:
 
 @app.post("/api/v1/safety")
 async def set_safety(payload: Dict[str, Any],
-                     _: None = Depends(require_key)) -> Dict[str, Any]:
+                     _: Principal = Depends(require_admin)) -> Dict[str, Any]:
     action = payload.get("action")
     if action == "kill":
         SAFETY.halt(str(payload.get("reason") or "HTTP kill"))
@@ -455,9 +630,10 @@ async def system_telemetry() -> Dict[str, Any]:
 
 @app.get("/api/v1/sessions/{sid}")
 async def get_session(sid: str,
-                      _: None = Depends(require_key)) -> Dict[str, Any]:
+                      principal: Principal = Depends(require_key)) -> Dict[str, Any]:
     """Bounded session checkpoint — last N turns + compressed summary.    Never returns unbounded raw history (fault-tolerant resume endpoint).
     """
+    _ensure_session_access(principal, sid)
     try:
         session = await get_session_store().load_session(sid)
     except Exception as exc:
@@ -707,28 +883,31 @@ async def ws_agent(ws: WebSocket, node: str = Query(default=None)) -> None:
     # authorizes the socket and binds it to the user id for memory scoping.
     # The legacy api-key/Bearer gate below is UNCHANGED when no cookie
     # resolves — cookie auth strictly adds a path, never removes one.
-    ws_user_id: Optional[int] = None
+    # Credential first (master key, member gk_ key, short-lived Bearer).
+    principal: Optional[Principal] = _principal_from_ws_values(
+        ws.headers.get("x-api-key"), ws.headers.get("authorization"),
+        ws.query_params.get("token"), ws.query_params.get("key"))
+    # Valid login-session cookie also authorizes (and binds the OAuth user).
+    cookie_p: Optional[Principal] = None
     try:
-        _cookie_hdr = ws.headers.get("cookie", "")
-        if _cookie_hdr:
-            from genio_server.server.oauth_login import (
-                get_session_user_from_cookie)
-            from genio_server.server.user_store import get_user_store
-            _tok = get_session_user_from_cookie(_cookie_hdr)
-            if _tok:
-                _u = await get_user_store().get_session_user(_tok)
-                if _u is not None:
-                    ws_user_id = int(_u["id"])
+        cookie_p = await _cookie_principal(ws)
     except Exception:
-        ws_user_id = None
-    if not _ws_authorized(ws) and ws_user_id is None:
-        await safe_send(ws, {"type": "error", "message": "invalid or missing API key"})
-        await ws.close(code=4401)
-        return
+        cookie_p = None
+    ws_user_id: Optional[int] = cookie_p.user_id if cookie_p is not None else None
+    if principal is None:
+        principal = cookie_p
+    if principal is None:
+        if not API_KEY:
+            principal = Principal(kind="open", role="admin")
+        else:
+            await safe_send(ws, {"type": "error", "message": "invalid or missing API key"})
+            await ws.close(code=4401)
+            return
     if ws_user_id is not None:
         _WS_USERS[id(ws)] = ws_user_id
 
     conn_id = id(ws)
+    _WS_PRINCIPALS[conn_id] = principal
     _ACTIVE_RUNS[conn_id] = False
     _KILL_EVENTS[conn_id] = threading.Event()
     _SESSION_IDS[conn_id] = set()
@@ -748,6 +927,13 @@ async def ws_agent(ws: WebSocket, node: str = Query(default=None)) -> None:
             action = msg.get("action")
             if action == "ping":
                 await safe_send(ws, {"type": "pong", "node": node or NODE_NAME, "ts": int(time.time())})
+                continue
+
+            if action in _ADMIN_WS_ACTIONS and not principal.is_admin:
+                await safe_send(ws, {
+                    "type": "error", "code": "forbidden",
+                    "message": "هذا الإجراء محصور في الأدمين (admin role required).",
+                })
                 continue
 
             if action == "screenshot":
@@ -830,6 +1016,16 @@ async def ws_agent(ws: WebSocket, node: str = Query(default=None)) -> None:
                 if not sid:
                     await safe_send(ws, {"type": "error", "message": "missing session_id"})
                     continue
+                # Member accounts: session claims (account-level ownership).
+                if not principal.is_admin and principal.account_id is not None:
+                    try:
+                        _acc_owner = await asyncio.to_thread(
+                            get_account_store().session_owner, sid)
+                    except Exception:
+                        _acc_owner = None
+                    if _acc_owner is not None and _acc_owner != _session_owner_label(principal):
+                        await safe_send(ws, {"type": "error", "message": "session belongs to another account"})
+                        continue
                 # Phase 4 (identity): an owned session only resumes for its
                 # owner. Unowned (legacy/anonymous) sessions keep working.
                 try:
@@ -864,9 +1060,50 @@ async def ws_agent(ws: WebSocket, node: str = Query(default=None)) -> None:
                     await safe_send(ws, {"type": "error", "message": "empty prompt"})
                     continue
                 _ACTIVE_RUNS[conn_id] = True
+                # Daily quota for member accounts (admin/master unlimited).
+                if principal.account_id is not None and not principal.is_admin:
+                    try:
+                        quota_now = await asyncio.to_thread(
+                            get_account_store().consume_message,
+                            int(principal.account_id))
+                    except Exception:
+                        quota_now = None
+                    if quota_now is None:
+                        _ACTIVE_RUNS[conn_id] = False
+                        await safe_send(ws, {
+                            "type": "error", "code": "quota_error",
+                            "message": "تعذّر التحقّق من الحصّة اليومية — عاود جرّب.",
+                        })
+                        continue
+                    if not quota_now.get("allowed"):
+                        _ACTIVE_RUNS[conn_id] = False
+                        if quota_now.get("reason") == "daily_limit":
+                            err_msg = quota_exceeded_message(quota_now)
+                            err_code = "quota_exceeded"
+                        else:
+                            err_msg = "الحساب موش موجود ولا موقوف — كلّم الأدمين."
+                            err_code = "account_unavailable"
+                        await safe_send(ws, {
+                            "type": "error", "code": err_code,
+                            "message": err_msg, "quota": quota_now,
+                        })
+                        continue
                 sid = str(msg.get("session_id") or "").strip() or None
                 if sid:
                     _SESSION_IDS.setdefault(conn_id, set()).add(sid)
+                    # Member accounts: claim the session (first writer wins)
+                    # and refuse to continue a session owned by another account.
+                    if not principal.is_admin and principal.account_id is not None:
+                        try:
+                            claimed = await asyncio.to_thread(
+                                get_account_store().claim_session, sid,
+                                _session_owner_label(principal))
+                        except Exception:
+                            claimed = True
+                        if not claimed:
+                            _ACTIVE_RUNS[conn_id] = False
+                            await safe_send(ws, {"type": "error", "message": "session belongs to another account"})
+                            continue
                     # Phase 4 (identity): bind a fresh agent session to its
                     # owner (first writer wins, inside user_store); refuse
                     # to continue a session owned by another user.
@@ -882,11 +1119,16 @@ async def ws_agent(ws: WebSocket, node: str = Query(default=None)) -> None:
                             await get_user_store().set_session_owner(sid, _me)
                     except Exception:
                         pass
-                agent = AgentLoop(
-                    mode=str(msg.get("mode", "autonomous")),
-                    cancel_event=_KILL_EVENTS[conn_id],
-                    session_id=sid,
-                )
+                agent_kwargs: Dict[str, Any] = {
+                    "mode": str(msg.get("mode", "autonomous")),
+                    "cancel_event": _KILL_EVENTS[conn_id],
+                    "session_id": sid,
+                }
+                if not principal.is_admin:
+                    # Member role: chat + content creation tools only; the
+                    # agent loop refuses every other tool before execution.
+                    agent_kwargs["allowed_tools"] = USER_ALLOWED_TOOLS
+                agent = AgentLoop(**agent_kwargs)
                 # Safety gate (P0): the run executes as a background task so
                 # the receive loop stays responsive. Same-connection control
                 # messages (approve/kill/rearm) must be readable WHILE the
@@ -980,6 +1222,7 @@ async def ws_agent(ws: WebSocket, node: str = Query(default=None)) -> None:
         _ACTIVE_RUNS.pop(conn_id, None)
         _KILL_EVENTS.pop(conn_id, None)
         _WS_USERS.pop(conn_id, None)
+        _WS_PRINCIPALS.pop(conn_id, None)
         _VOICE_STATE.pop(str(conn_id), None)
         _PENDING_TRANSCRIPT.pop(str(conn_id), None)
         # Phase D: cleanup containers for this connection's sessions
@@ -1067,8 +1310,9 @@ async def health_metrics() -> Dict[str, Any]:
 
 @app.get("/api/v1/executions/{sid}")
 async def execution_trace(sid: str,
-                          _: None = Depends(require_key)) -> Dict[str, Any]:
+                          principal: Principal = Depends(require_key)) -> Dict[str, Any]:
     """Résumé d'exécution auditable d'une session (télémétrie filtrée)."""
+    _ensure_session_access(principal, sid)
     try:
         from genio_server.core.telemetry import get_telemetry
         events = [e for e in get_telemetry().recent(500)

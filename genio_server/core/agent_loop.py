@@ -30,7 +30,7 @@ import os
 import re
 import threading
 import time
-from typing import TYPE_CHECKING, Any, AsyncIterator, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, AsyncIterator, Dict, Iterable, List, Optional, Tuple
 
 import httpx
 
@@ -41,7 +41,9 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from genio_server.core.session_store import SessionStore
 
-DEFAULT_MODEL = os.environ.get("GENIO_MODEL", "gemma4:12b")
+DEFAULT_MODEL = (os.environ.get("GENIO_MODEL")
+                 or os.environ.get("GENIO_OLLAMA_MODEL")
+                 or "openfrognano-4b:32k")
 OLLAMA_URL = os.environ.get("GENIO_OLLAMA_URL", "http://127.0.0.1:11434")
 DEFAULT_MAX_ITERATIONS = int(os.environ.get("GENIO_MAX_ITERATIONS", "5"))
 DEFAULT_MODE = os.environ.get("GENIO_MODE", "autonomous")
@@ -181,9 +183,17 @@ EN_TO_DARIJA = (
 )
 
 
+def _is_code_fence(ln: str) -> bool:
+    """Fence marker for fenced technical blocks (``` / ~~~)."""
+    return bool(re.match(r"^\s*(?:```|~~~)", ln or ""))
+
+
 def sanitize_for_client(text: str) -> str:
-    """Partie C anti-leak : force Darija arabe 100% + strip tout token de
-    raisonnement/identité (Thinking…/Genius) avant émission au client."""
+    """Partie C anti-leak : force Darija arabe + strip tout token de
+    raisonnement/identité (Thinking…/Genius) avant émission au client.
+    Les blocs de code (``` ... ```) sont préservés verbatim : ce sont des
+    sorties techniques (commandes, extraits), pas une fuite de raisonnement.
+    """
     if not text:
         return text or ""
     kept: List[str] = []
@@ -194,21 +204,28 @@ def sanitize_for_client(text: str) -> str:
             continue  # drop raw reasoning headers
         kept.append(ln)
     text = "\n".join(kept)
-    # Identity leak : latin "Genius"/"Genie" → جينيو ; "Genio the" → جينيو
-    text = re.sub(r"\b(?:Genius|Genie|Genio)\b", "جينيو", text, flags=re.IGNORECASE)
-    # HiTech Lab persona token → translittération arabe (jamais latin) :
-    # "HiTech Lab"/"HiTechLab"/"HiTech" → هايتيك لاب ; "Genio the" déjà couvert.
-    # "عسلامة! أنا جينيو سرك في هايتيك لاب" reste 100% arabe sans fuite latin.
-    text = re.sub(r"\bHiTech\s*Lab\b|\bHiTechLab\b|\bHiTech\b", "هايتيك لاب", text,
-                  flags=re.IGNORECASE)
-    # Boilerplate anglais résiduel → Darija arabe (insensible à la casse).
-    for pat, rep in EN_TO_DARIJA:
-        text = re.sub(pat, rep, text, flags=re.IGNORECASE)
-    # Dernière garde : toute ligne restée à dominante latine (>50% lettres
-    # latines) est une fuite de raisonnement/boilerplate, pas du Darija —
-    # on la retire au lieu de la laisser fuir au client.
     final: List[str] = []
+    in_code = False
     for ln in text.splitlines():
+        if _is_code_fence(ln):
+            in_code = not in_code
+            final.append(ln)
+            continue
+        if in_code:
+            final.append(ln)
+            continue
+        # Identity leak : latin "Genius"/"Genie" → جينيو ; "Genio the" → جينيو
+        ln = re.sub(r"\b(?:Genius|Genie|Genio)\b", "جينيو", ln, flags=re.IGNORECASE)
+        # HiTech Lab persona token → translittération arabe (jamais latin) :
+        # "HiTech Lab"/"HiTechLab"/"HiTech" → هايتيك لاب.
+        ln = re.sub(r"\bHiTech\s*Lab\b|\bHiTechLab\b|\bHiTech\b", "هايتيك لاب", ln,
+                    flags=re.IGNORECASE)
+        # Boilerplate anglais résiduel → Darija arabe (insensible à la casse).
+        for pat, rep in EN_TO_DARIJA:
+            ln = re.sub(pat, rep, ln, flags=re.IGNORECASE)
+        # Dernière garde : toute ligne restée à dominante latine (>50% lettres
+        # latines) est une fuite de raisonnement/boilerplate, pas du Darija —
+        # on la retire au lieu de la laisser fuir au client.
         nl = len(LATIN_RUN.findall(ln))
         na = len(ARAB_RUN.findall(ln))
         if nl + na > 0 and nl > na:
@@ -533,6 +550,7 @@ class AgentLoop:
         system_prompt: Optional[str] = None,
         session_id: Optional[str] = None,
         store: Optional["SessionStore"] = None,
+        allowed_tools: Optional[Iterable[str]] = None,
     ) -> None:
         self.model = model
         self.ollama_url = ollama_url.rstrip("/")
@@ -542,10 +560,28 @@ class AgentLoop:
         self.cancel_event = cancel_event
         self.session_id = session_id
         self._store = store
-        self.system_prompt = system_prompt or build_instructions(mode)
+        # None = unrestricted (admin/master). A set = member role allowlist:
+        # every other tool is refused before policy/confirmation/execution.
+        self.allowed_tools = (
+            frozenset(str(t).strip() for t in allowed_tools if str(t).strip())
+            if allowed_tools is not None else None
+        )
+        prompt = system_prompt or build_instructions(mode)
+        if self.allowed_tools is not None:
+            permitted = ", ".join(sorted(self.allowed_tools)) or "(none)"
+            prompt = (
+                f"{prompt}\n\nMEMBER ACCOUNT POLICY: You may ONLY call these tools: "
+                f"{permitted}. Every other tool (bash, browser, computer, screen, "
+                "api, tool_forge, ...) is forbidden and refused by the server. "
+                "For anything else, answer directly as a helpful assistant."
+            )
+        self.system_prompt = prompt
 
     def cancelled(self) -> bool:
         return bool(self.cancel_event is not None and self.cancel_event.is_set())
+
+    def _tool_allowed(self, tool: str) -> bool:
+        return self.allowed_tools is None or tool in self.allowed_tools
 
     # -- Phase 3 helpers (synchrones, testables) -------------------------- #
     @staticmethod
@@ -825,7 +861,8 @@ class AgentLoop:
                            "before running another autonomous task.",
             }
             return
-        if os.getenv("GENIO_REFLEX_FASTPATH", "1").strip().lower() not in ("0", "false", "no"):
+        if (self.allowed_tools is None
+                and os.getenv("GENIO_REFLEX_FASTPATH", "1").strip().lower() not in ("0", "false", "no")):
             try:
                 from genio_server.core.reflex_engine import get_reflex_engine
                 fast = get_reflex_engine().match(user_input, session_id=self.session_id)
@@ -929,6 +966,7 @@ class AgentLoop:
                     # Phase 2 v2.1: trajectory compiler — a >1 tool-turn run that
                     # ends with a real answer is serialized as a reusable skill.
                     if len(trajectory) > 1 \
+                            and self.allowed_tools is None \
                             and os.getenv("GENIO_REFLEX_FASTPATH", "1").strip().lower() \
                             not in ("0", "false", "no"):
                         try:
@@ -953,6 +991,23 @@ class AgentLoop:
                 else:
                     command = str(command)
                 tool_name = str(call.get("tool", "")).strip()
+                # Member role allowlist (chat + content creation only):
+                # refuse BEFORE capability/policy/confirmation/execution.
+                if not self._tool_allowed(tool_name):
+                    _permitted = ", ".join(sorted(self.allowed_tools or ()))
+                    msg = (f"ROLE POLICY: tool '{tool_name}' is not available on this "
+                           f"account (allowed: {_permitted or 'none'}). "
+                           "Answer directly without using that tool.")
+                    yield {"type": "error", "message": msg}
+                    self._tel("policy.denied", self.session_id,
+                              tool=tool_name, decision="DENY",
+                              result="role-not-allowed")
+                    feedback = ("TOOL REJECTED (role policy): " + msg)
+                    messages.append({"role": "assistant", "content": assistant})
+                    messages.append({"role": "user", "content": feedback})
+                    await self._save_message("assistant", assistant)
+                    await self._save_message("user", feedback)
+                    continue
                 # Phase 3: outils hallucinés — gate ToolRegistry (Phase 2) :
                 # erreur structurée renvoyée au LLM, jamais d'exception.
                 if not self._tool_known(tool_name):
@@ -1164,6 +1219,7 @@ class AgentLoop:
                 # stderr pattern (e.g. ModuleNotFoundError) to an immediate
                 # corrective command, before feeding it back for LLM reflection.
                 if isinstance(result, dict) and result.get("returncode") not in (0, None) \
+                        and self._tool_allowed("bash") \
                         and os.getenv("GENIO_REFLEX_FASTPATH", "1").strip().lower() \
                         not in ("0", "false", "no"):
                     try:
@@ -1244,6 +1300,7 @@ class AgentLoop:
             # Phase 2 v2.1: Trajectory compiler — a >1 tool-turn run that ended
             # with a final answer qualifies for skill serialization.
             if final_answer and len(trajectory) > 1 \
+                    and self.allowed_tools is None \
                     and os.getenv("GENIO_REFLEX_FASTPATH", "1").strip().lower() \
                     not in ("0", "false", "no"):
                 try:

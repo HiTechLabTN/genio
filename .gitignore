@@ -32,6 +32,7 @@
 **/*.jsonl
 **/*.csv
 **/*.png
+!genio_client/public/icons/*.png
 **/*.jpg
 
 # 4. Caches, Logs & Workspace Local
@@ -68,3 +69,25 @@ state/session_workdirs/
 !genio_client/src/assets/mascot/genio-hero.png
 !/.env.example
 !docs/audit/evidence/*.png
+
+# 7. Secrets locaux & dossiers volumineux non suivis (jamais commités)
+.genio_api_key
+**/.genio_api_key
+**/*.bak
+qwen-omni-adapters-main/
+
+# 8. Démo motion design : médias publiés dans le README
+#    (exceptions ciblées aux bans **/*.png, **/*.jpg et **/*.mp4)
+!docs/demo/**/*.png
+!docs/demo/**/*.jpg
+!docs/demo/**/*.mp4
+!docs/demo/**/*.gif
+
+# 9. Comptes membres / clés API hachées / outbox email — jamais committés
+state/accounts.db
+state/accounts.db-*
+state/mail_outbox/
+**/mail_outbox/
+**/accounts.db
+**/accounts.db-wal
+**/accounts.db-shm
