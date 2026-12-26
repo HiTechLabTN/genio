@@ -10,7 +10,7 @@ docs MUST NOT duplicate these facts by hand (validated by
 
 Genio is a sovereign Tunisian AI agent runtime: local-first task
 execution with policy enforcement, sandboxed tools, model routing,
-memory, voice and a web UI. Product 4.1.0, public release v5.0.0.
+memory, voice and a web UI. Product 5.1.0, public release v5.1.0.
 
 ## What Genio CAN DO (verified categories)
 
@@ -25,13 +25,13 @@ memory, voice and a web UI. Product 4.1.0, public release v5.0.0.
   scrubbing, kill switch, boot guard.
 - Local operation: full runtime on one Linux machine (Ollama).
 - Remote operation: same API over tunnel/VPN (operator-secured).
-- Developer: OpenAPI (17 paths), IPC v1.x contract, CLI installer,
+- Developer: OpenAPI (32 paths), IPC v1.x contract, CLI installer,
   JSON event protocol, schemas.
-- API: 14 routes + WS, documented in `schemas/openapi-genio.json`.
+- API: 32 paths + WS, documented in `schemas/openapi-genio.json` (accounts, billing, admin included).
 - IPC: hello/capabilities/infer over UDS (daemon impl. pending OS-side).
-- Docker: `ghcr.io/hitechlabtn/genio:5.0.0` (non-root, HEALTHCHECK).
+- Docker: `ghcr.io/hitechlabtn/genio:5.1.0` (non-root, HEALTHCHECK).
 - CLI: install/doctor/status/repair/update/rollback/uninstall.
-- Desktop client: Tauri app (Linux AppImage+DEB in v5.0.0 release).
+- Desktop client: Tauri app (Linux AppImage+DEB in v5.1.0 release).
 
 ## What Genio CANNOT / DOES NOT YET DO
 
@@ -50,8 +50,8 @@ See `docs/audit/GENIO_5_G5E_FINAL_PLATFORM_MATRIX.md`.
 
 ## Installation Paths (all real, all verified)
 
-- Linux AppImage / DEB (v5.0.0 release assets).
-- Source archive + SHA-256 (v5.0.0 release asset).
+- Linux AppImage / DEB (v5.1.0 release assets).
+- Source archive + SHA-256 (v5.1.0 release asset).
 - Docker image (ghcr, immutable tag).
 - CLI from source/archive (installer, no git required for archives).
 - `genio doctor` verifies every path (exit 17 on FAIL).

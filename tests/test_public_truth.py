@@ -37,12 +37,12 @@ def test_no_stale_release_claims():
 
 def test_readme_points_to_public_release():
     text = _read("README.md")
-    assert "releases/tag/v5.0.0" in text or "v5.0.0" in text
+    assert "releases/tag/v5.1.0" in text or "v5.1.0" in text
 
 
 def test_public_release_file_valid():
     rel = json.loads(_read("docs/releases/PUBLIC_RELEASE.json"))
-    assert rel["tag"] == "v5.0.0"
+    assert rel["tag"] == "v5.1.0"
     for key in ("tarball", "sha256", "manifest", "sbom", "notes"):
         url = rel[key]
         assert url.startswith("https://"), f"{key} not https: {url}"
@@ -52,8 +52,8 @@ def test_public_release_file_valid():
 def test_product_data_matches_sources():
     pd = json.loads(_read("genio_client/src/product-data.json"))
     assert pd["version"] == (ROOT / "VERSION").read_text().strip()
-    assert pd["public_release"]["tag"] == "v5.0.0"
-    assert pd["public_release"]["tarball"].endswith("genio-5.0.0.tar.gz")
+    assert pd["public_release"]["tag"] == "v5.1.0"
+    assert pd["public_release"]["tarball"].endswith("genio-5.1.0.tar.gz")
 
 
 def test_download_center_uses_truth_not_hardcoded_old_release():

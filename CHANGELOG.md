@@ -3,6 +3,15 @@
 Toutes les modifications architecturales significatives du repo Genio sont
 documentées ici, par phase.
 
+## v5.1.0 — Comptes, abonnements et interface en derja par défaut
+
+- **Comptes & auth** : `state/accounts.db` (SQLite, override `GENIO_ACCOUNTS_DB`), clés `gk_…` hachées SHA-256 (jamais en clair en DB/HTTP), rôles admin `azmi.hitech@gmail.com` / `azmi@hitech.tn` (override `GENIO_ADMIN_EMAILS`), clé maîtresse = admin illimité.
+- **Quotas & abonnements** : 10 messages/jour pour les membres (fuseau `Africa/Tunis`, compteur atomique HTTP + WS), plans 1 TND/24 h et 20 TND/30 jours, commandes `POST /api/v1/billing/orders` (`d17|bank_transfer|cash|other`) validées ou refusées manuellement par un admin.
+- **SMTP / outbox** : envoi réel via `GENIO_SMTP_*`, sinon repli local `state/mail_outbox/` (`0700`, fichiers `0600`) signalé honnêtement dans l'UI ; émission admin `POST /api/v1/admin/accounts/{id}/keys`.
+- **Cloisonnement membres** : allowlist d'outils `USER_ALLOWED_TOOLS = ("social_post",)`, actions WS admin (`exec`, `screenshot`, `screen_stream`, `kill`, `rearm`) refusées (`forbidden`), `/api/v1/admin/*` et `POST /api/v1/safety` en 403, sessions isolées par compte.
+- **i18n** : derja tunisienne par défaut (RTL), FR/EN sélectionnables ; KeyGate, AccountPanel, CommandCenter et landing passent par `lang.ts` + `langSurface.ts` (nouvelles sections comptes/API-key, quotas/abonnements, rôles/sécurité).
+- **Docs & release** : `docs/PRODUCTION_SETUP.md` (SMTP + SPF/DKIM/DMARC, paiement, moteur média, signatures Android/Tauri, Docker/GHCR, sauvegardes/rotation), OpenAPI régénéré (32 chemins), version 5.1.0, workflow Docker GHCR taggé par version.
+
 ## Phase 0 — Baseline de sécurité
 
 - **`genio_server/tools/bash_tool.py`** : remplacement de `DENIED_PREFIXES`

@@ -3,10 +3,18 @@ name: Publish Docker image to GHCR
 on:
   push:
     branches: [main]
+    tags: ['v*']
 
 permissions:
   contents: read
   packages: write
+
+# ملخص GHCR (المراجعة اليدوية المطلوبة قبل التفعيل):
+# - يجب إنشاء الحزمة على: https://github.com/orgs/HiTechLabTN/packages/container/genio
+# - يجب منح مستودع HiTechLabTN/genio صلاحية قراءة (أو كتابة) في إعدادات الحزمة (Package settings → Access control)
+# - يجب أن تكون رؤية الحزمة Public أو Internal (ليست Private ما لم يكن للتوكن صلاحية منظمة)
+# - 비밀 GITHUB_TOKEN يجب أن يحتوي على نطاق packages: write
+# - إذا فقدت أي من هذه الشروط، سيرد الخطأ: denied: permission_denied: read_package
 
 jobs:
   build-and-push:
@@ -24,12 +32,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Read product version
+        id: ver
+        run: echo "version=$(tr -d '\\n' < VERSION)" >> "$GITHUB_OUTPUT"
+
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/hitechlabtn/genio
           tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=${{ steps.ver.outputs.version }},enable={{is_default_branch}}
             type=ref,event=branch
             type=sha,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
