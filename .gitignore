@@ -33,6 +33,8 @@
 **/*.csv
 **/*.png
 !genio_client/public/icons/*.png
+!genio_client/public/icon.png
+!genio_client/src-tauri/icons/*.png
 **/*.jpg
 
 # 4. Caches, Logs & Workspace Local
