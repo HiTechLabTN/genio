@@ -26,7 +26,8 @@ const DOCS = [
   ["docs/integration/HITECH_OS_INTEGRATION.md", "hitechos", "HiTech-OS"],
   ["docs/integration/CAPABILITIES.md", "capabilities", "Capabilities"],
   ["docs/operations/OPERATIONS.md", "operations", "Operations"],
-  ["docs/release/RELEASE_NOTES_4.1.0.md", "changelog", "Changelog"],
+  ["docs/release/RELEASE_NOTES_5.1.0.md", "changelog", "Changelog"],
+  ["docs/PRODUCTION_SETUP.md", "production", "Production setup"],
   ["docs/releases/GENIO_5_MIGRATION.md", "migration", "Migration"],
   ["docs/security/SECURITY_BOUNDARY.md", "boundary", "Security boundary"],
 ];

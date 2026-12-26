@@ -5,6 +5,7 @@
  * Technical identifiers, protocol names and code constants stay untranslated.
  */
 import { useEffect, useState } from "react";
+import { SURFACE_STRINGS } from "./langSurface";
 
 export type Lang = "tu" | "fr" | "en";
 
@@ -76,7 +77,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     "landing.founder_more": "اقرا أكثر →",
     "landing.platform_title": "وين تنجّم تستعمل جينيو؟",
     "landing.platform_linux": "Linux (AppImage / DEB)",
-    "landing.platform_linux_ok": "✅ متوفر — v5.0.0",
+    "landing.platform_linux_ok": "✅ متوفر — v5.1.0",
     "landing.platform_docker": "Docker",
     "landing.platform_docker_ok": "✅ متوفر",
     "landing.platform_other": "Windows / macOS / Android / iOS",
@@ -86,7 +87,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     "landing.platform_all": "كل خيارات التحميل ←",
     "landing.install_title": "ثبّت جينيو في 3 خطوات",
     "landing.install_1t": "حمّل",
-    "landing.install_1d": "الأرشيف +-checksum من صفحة v5.0.0",
+    "landing.install_1d": "الأرشيف + checksum من صفحة v5.1.0",
     "landing.install_2t": "ثبّت",
     "landing.install_2d": "بالـ CLI أو AppImage — الـ doctor يتأكد",
     "landing.install_3t": "تحقّق",
@@ -542,7 +543,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     "landing.founder_more": "En savoir plus →",
     "landing.platform_title": "Où utiliser Genio ?",
     "landing.platform_linux": "Linux (AppImage / DEB)",
-    "landing.platform_linux_ok": "✅ Disponible — v5.0.0",
+    "landing.platform_linux_ok": "✅ Disponible — v5.1.0",
     "landing.platform_docker": "Docker",
     "landing.platform_docker_ok": "✅ Disponible",
     "landing.platform_other": "Windows / macOS / Android / iOS",
@@ -552,7 +553,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     "landing.platform_all": "Toutes les options ←",
     "landing.install_title": "Installez Genio en 3 étapes",
     "landing.install_1t": "Télécharger",
-    "landing.install_1d": "L'archive + checksum depuis la page v5.0.0",
+    "landing.install_1d": "L'archive + checksum depuis la page v5.1.0",
     "landing.install_2t": "Installer",
     "landing.install_2d": "Via CLI ou AppImage — le doctor vérifie",
     "landing.install_3t": "Vérifier",
@@ -995,7 +996,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     "landing.founder_more": "Read more →",
     "landing.platform_title": "Where can you use Genio?",
     "landing.platform_linux": "Linux (AppImage / DEB)",
-    "landing.platform_linux_ok": "✅ Available — v5.0.0",
+    "landing.platform_linux_ok": "✅ Available — v5.1.0",
     "landing.platform_docker": "Docker",
     "landing.platform_docker_ok": "✅ Available",
     "landing.platform_other": "Windows / macOS / Android / iOS",
@@ -1005,7 +1006,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     "landing.platform_all": "All download options ←",
     "landing.install_title": "Install Genio in 3 steps",
     "landing.install_1t": "Download",
-    "landing.install_1d": "The archive + checksum from the v5.0.0 page",
+    "landing.install_1d": "The archive + checksum from the v5.1.0 page",
     "landing.install_2t": "Install",
     "landing.install_2d": "Via CLI or AppImage — doctor verifies",
     "landing.install_3t": "Verify",
@@ -1382,6 +1383,11 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     "chat.empty": "✨ Genio is listening — type or speak ✨",
   },
 };
+
+// Accounts / KeyGate / Command Center / landing accounts+plans sections.
+for (const l of ["tu", "fr", "en"] as Lang[]) {
+  Object.assign(STRINGS[l], SURFACE_STRINGS[l]);
+}
 
 const KEY = "genio-lang";
 

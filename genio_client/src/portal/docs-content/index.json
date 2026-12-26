@@ -77,7 +77,12 @@
   {
     "slug": "changelog",
     "title": "Changelog",
-    "source": "docs/release/RELEASE_NOTES_4.1.0.md"
+    "source": "docs/release/RELEASE_NOTES_5.1.0.md"
+  },
+  {
+    "slug": "production",
+    "title": "Production setup",
+    "source": "docs/PRODUCTION_SETUP.md"
   },
   {
     "slug": "migration",

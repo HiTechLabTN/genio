@@ -163,6 +163,117 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ACCOUNTS & API KEY */}
+      <section id="accounts" className="relative z-10 mx-auto max-w-6xl px-5 py-10 md:px-8 scroll-mt-16">
+        <div className="rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-cyan-400/[0.08] to-blue-600/[0.04] p-6 backdrop-blur md:p-8">
+          <h2 style={{ fontFamily: "Reem Kufi, sans-serif" }} className="text-[22px] font-bold text-white md:text-[28px]">
+            {t(lang, "landing.accounts_title")}
+          </h2>
+          <p className="mt-2 max-w-3xl text-[13px] leading-6 text-slate-300">
+            {t(lang, "landing.accounts_sub")}
+          </p>
+          <div className="mt-6 grid gap-4 md:grid-cols-3">
+            {[
+              ["landing.accounts_1t", "landing.accounts_1d"],
+              ["landing.accounts_2t", "landing.accounts_2d"],
+              ["landing.accounts_3t", "landing.accounts_3d"],
+            ].map(([titleKey, descKey]) => (
+              <div key={titleKey} className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+                <h3 className="text-[14px] font-bold text-white">{t(lang, titleKey)}</h3>
+                <p className="mt-2 text-[12.5px] leading-6 text-slate-300">{t(lang, descKey)}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 rounded-xl border border-white/10 bg-slate-950/40 px-4 py-3 text-[12px] leading-6 text-slate-300">
+            {t(lang, "landing.accounts_note")}
+          </p>
+        </div>
+      </section>
+
+      {/* PRICING & QUOTAS */}
+      <section id="pricing" className="relative z-10 mx-auto max-w-6xl px-5 py-10 md:px-8 scroll-mt-16">
+        <div className="text-center">
+          <h2 style={{ fontFamily: "Reem Kufi, sans-serif" }} className="text-[22px] font-bold text-white md:text-[28px]">
+            {t(lang, "landing.pricing_title")}
+          </h2>
+          <p className="mx-auto mt-2 max-w-2xl text-[13px] leading-6 text-slate-300">
+            {t(lang, "landing.pricing_sub")}
+          </p>
+        </div>
+        <div className="mt-6 grid gap-4 md:grid-cols-3">
+          {[
+            { name: "landing.pricing_free_name", price: "landing.pricing_free_price", sub: "landing.pricing_free_sub", items: ["landing.pricing_free_1", "landing.pricing_free_2", "landing.pricing_free_3"], highlight: false },
+            { name: "landing.pricing_day_name", price: "landing.pricing_day_price", sub: "landing.pricing_day_sub", items: ["landing.pricing_day_1", "landing.pricing_day_2", "landing.pricing_day_3"], highlight: false },
+            { name: "landing.pricing_month_name", price: "landing.pricing_month_price", sub: "landing.pricing_month_sub", items: ["landing.pricing_month_1", "landing.pricing_month_2", "landing.pricing_month_3"], highlight: true },
+          ].map((plan) => (
+            <div
+              key={plan.name}
+              className={`flex flex-col rounded-2xl border p-5 backdrop-blur ${
+                plan.highlight
+                  ? "border-cyan-400/40 bg-cyan-400/[0.08] shadow-[0_0_30px_rgba(34,211,238,0.12)]"
+                  : "border-white/10 bg-white/[0.04]"
+              }`}
+            >
+              <p className="text-[12px] font-bold uppercase tracking-wider text-cyan-300">{t(lang, plan.name)}</p>
+              <p className="mt-2 text-[30px] font-extrabold leading-none text-white">{t(lang, plan.price)}</p>
+              <p className="mt-1.5 text-[12px] text-slate-400">{t(lang, plan.sub)}</p>
+              <ul className="mt-4 space-y-2 text-[12.5px] leading-6 text-slate-200">
+                {plan.items.map((itemKey) => (
+                  <li key={itemKey} className="flex items-start gap-2">
+                    <span className="mt-0.5 text-emerald-300">✓</span>
+                    <span>{t(lang, itemKey)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-center">
+          <p className="mx-auto max-w-3xl text-[12.5px] leading-6 text-slate-300">
+            {t(lang, "landing.pricing_pay_note")}
+          </p>
+          <Link
+            to="/app"
+            className="mt-4 inline-flex items-center justify-center rounded-full bg-cyan-400 px-6 py-2.5 text-[13px] font-extrabold text-slate-900 shadow-[0_0_20px_rgba(34,211,238,0.35)] transition hover:bg-cyan-300 active:scale-95"
+          >
+            {t(lang, "landing.pricing_cta")}
+          </Link>
+        </div>
+      </section>
+
+      {/* ROLES & SECURITY */}
+      <section id="roles" className="relative z-10 mx-auto max-w-6xl px-5 py-10 md:px-8 scroll-mt-16">
+        <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.05] to-white/[0.02] p-6 backdrop-blur md:p-8">
+          <h2 style={{ fontFamily: "Reem Kufi, sans-serif" }} className="text-[22px] font-bold text-white md:text-[28px]">
+            {t(lang, "landing.roles_title")}
+          </h2>
+          <p className="mt-2 max-w-3xl text-[13px] leading-6 text-slate-300">
+            {t(lang, "landing.roles_sub")}
+          </p>
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            {[
+              { title: "landing.roles_admin_t", desc: "landing.roles_admin_d", badge: "ADMIN", tone: "border-amber-400/25 bg-amber-400/[0.07]" },
+              { title: "landing.roles_member_t", desc: "landing.roles_member_d", badge: "MEMBER", tone: "border-cyan-400/25 bg-cyan-400/[0.06]" },
+              { title: "landing.roles_isolation_t", desc: "landing.roles_isolation_d", badge: "ISOLATION", tone: "border-violet-400/25 bg-violet-400/[0.06]" },
+              { title: "landing.roles_security_t", desc: "landing.roles_security_d", badge: "DEFENSE", tone: "border-emerald-400/25 bg-emerald-400/[0.06]" },
+            ].map((role) => (
+              <div key={role.title} className={`rounded-2xl border p-4 ${role.tone}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[14px] font-bold text-white">{t(lang, role.title)}</h3>
+                  <span className="font-mono text-[10px] tracking-wider text-white/40">{role.badge}</span>
+                </div>
+                <p className="mt-2 text-[12.5px] leading-6 text-slate-200">{t(lang, role.desc)}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 text-center">
+            <Link to="/security" className="text-[13px] font-bold text-cyan-300 hover:text-cyan-200">
+              {t(lang, "landing.roles_more")}
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {/* ROADMAP 4 phases */}
       <section className="relative z-10 mx-auto max-w-6xl px-5 py-10 md:px-8">
         <h2 style={{ fontFamily: "Reem Kufi, sans-serif" }} className="text-[22px] font-bold text-white md:text-[28px]">

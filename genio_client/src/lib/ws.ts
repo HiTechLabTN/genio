@@ -21,9 +21,13 @@ export function isChatEvent(event: GenioEvent): event is ChatEvent {
     CHAT_EVENT_TYPES.has((event as Record<string, unknown>).type as string);
 }
 
-export function buildWsUrl(target: ServerNode): string {
+export function buildWsUrl(target: ServerNode, token?: string): string {
   const host = target.host.trim().replace(/^ws:\/\//, "").replace(/^wss:\/\//, "");
-  const qs = target.key ? `?key=${encodeURIComponent(target.key)}` : "";
+  const qs = token
+    ? `?token=${encodeURIComponent(token)}`
+    : target.key
+      ? `?key=${encodeURIComponent(target.key)}`
+      : "";
   // P4: HiTech Cloud = same-origin wss://genio.hitech.tn/ws/agent (nginx proxies /ws → pop-os)
   if (host === "genio.hitech.tn" || target.id === "hitech-cloud") {
     const proto = typeof window !== "undefined" && window.location.protocol === "https:" ? "wss" : "wss";
@@ -40,6 +44,33 @@ export function buildWsUrl(target: ServerNode): string {
   }
   const proto = "ws";
   return `${proto}://${host}:${target.port}/ws/agent${qs}`;
+}
+
+/** Mint a short-lived Bearer token (never put the long API key in a WS URL). */
+async function mintWsToken(target: ServerNode): Promise<string | undefined> {
+  if (!target.key || target.key.startsWith("Bearer ")) return undefined;
+  try {
+    const host = target.host.trim();
+    let apiBase = "";
+    if (host === "genio.hitech.tn" || target.id === "hitech-cloud") {
+      apiBase = typeof window !== "undefined" && window.location.hostname !== "genio.hitech.tn"
+        ? "https://genio.hitech.tn"
+        : "";
+    } else if (isLocalPage() && LOCAL_DAEMON_HOSTS.has(host)) {
+      apiBase = "";
+    } else {
+      apiBase = `http://${host}:${target.port}`;
+    }
+    const res = await fetch(`${apiBase}/api/v1/auth/token`, {
+      method: "POST",
+      headers: { "X-API-Key": target.key },
+    });
+    if (!res.ok) return undefined;
+    const doc = (await res.json()) as { token?: string };
+    return typeof doc.token === "string" && doc.token ? doc.token : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** True when the frontend page itself is served from this machine. */
@@ -76,9 +107,10 @@ export class GenioSocket {
     return this.readyState === WebSocket.OPEN;
   }
 
-  connect(target: ServerNode): Promise<boolean> {
+  async connect(target: ServerNode): Promise<boolean> {
+    const token = await mintWsToken(target);
     return new Promise((resolve, reject) => {
-      const socket = new WebSocket(buildWsUrl(target));
+      const socket = new WebSocket(buildWsUrl(target, token));
       this.ws = socket;
 
       socket.onopen = () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { getLang, setLang, t, type Lang } from "./lang";
+import { SURFACE_STRINGS } from "./langSurface";
 
 function shimStorage() {
   const store = new Map<string, string>();
@@ -93,6 +94,35 @@ describe("language alternatives", () => {
     }
     expect(t("tu", "landing.hero_badge")).toMatch(/تونسي|دارجة/);
     expect(t("tu", "install.title")).toMatch(/ثبّت/);
+  });
+  it("surface strings (KeyGate/AccountPanel/CommandCenter/landing) are complete in all 3 languages", () => {
+    for (const key of Object.keys(SURFACE_STRINGS.tu)) {
+      for (const l of ["tu", "fr", "en"] as Lang[]) {
+        const value = SURFACE_STRINGS[l][key];
+        expect(value, `${l}.${key}`).toBeTruthy();
+        expect(value, `${l}.${key}`).not.toBe(key);
+      }
+    }
+    // Every surface key is merged into the central t() lookup.
+    for (const key of Object.keys(SURFACE_STRINGS.tu)) {
+      for (const l of ["tu", "fr", "en"] as Lang[]) {
+        expect(t(l, key), `${l}.${key}`).toBe(SURFACE_STRINGS[l][key]);
+      }
+    }
+    // Technical terms stay untranslated; new landing sections cover accounts,
+    // quotas/subscriptions and roles/security.
+    for (const key of ["landing.accounts_title", "landing.pricing_title", "landing.roles_title"]) {
+      for (const l of ["tu", "fr", "en"] as Lang[]) {
+        expect(t(l, key), `${l}.${key}`).not.toBe(key);
+      }
+    }
+    expect(t("tu", "keygate.tab_key")).toBe("دخول بالمفتاح");
+    expect(t("tu", "keygate.tab_register")).toBe("إنشاء مفتاح جديد");
+    expect(t("tu", "keygate.enter")).toBe("ادخل للـ Command Center");
+    expect(t("tu", "account.title")).toBe("الحساب والاشتراك");
+    expect(t("tu", "account.tab_admin")).toBe("الأدمين");
+    expect(t("fr", "account.plan_month")).toBe("Mensuel");
+    expect(t("en", "landing.pricing_month_price")).toBe("20 TND");
   });
   it("setLang notifies same-tab subscribers via genio:lang", () => {
     if (typeof window === "undefined" || typeof window.dispatchEvent !== "function") return;

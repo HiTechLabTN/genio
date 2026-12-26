@@ -32,7 +32,7 @@ describe("portal routes resolve", () => {
     expect(html).toMatch(/ما فماش زر تحميل وهمي/);
     expect(html).toContain("github.com/HiTechLabTN/genio/releases");
     const pd = productData as { artifacts: { archive: string } };
-    expect(pd.artifacts.archive).toContain("5.0.0");
+    expect(pd.artifacts.archive).toContain("5.1.0");
   });
   it("/explore shows blocked areas honestly (Tunisian-first)", () => {
     const html = renderAt("/explore", <ArchitectureExplorer />);
@@ -45,12 +45,15 @@ describe("portal routes resolve", () => {
     expect(html).toMatch(/آمن 100%/);
     expect(html).not.toMatch(/military-grade|bank-level|unhackable/i);
   });
-  it("/api derives from schema (17 paths)", () => {
+  it("/api derives from schema (32 paths)", () => {
     const html = renderAt("/api", <ApiExplorer />);
     const n = Object.keys((openapi as { paths: object }).paths).length;
-    expect(n).toBe(17);
+    expect(n).toBe(32);
     expect(html).toContain("/api/v1/status");
     expect(html).toContain("/ws/agent");
+    expect(html).toContain("/api/v1/auth/register");
+    expect(html).toContain("/api/v1/billing/plans");
+    expect(html).toContain("/api/v1/admin/orders/{ref}/approve");
   });
   it("/install is preview-labeled, no fake progress (Tunisian-first)", () => {
     const html = renderAt("/install", <InstallAssistant />);

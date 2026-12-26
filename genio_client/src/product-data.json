@@ -1,11 +1,11 @@
 {
   "generated_from": "authoritative repo sources (see scripts/gen-product-data.mjs)",
   "product": "genio",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "installer_version": "1.0.0",
-  "client_version": "5.0.0",
+  "client_version": "5.1.0",
   "ipc_protocol": "1.0",
-  "api_routes": 17,
+  "api_routes": 32,
   "ipc_error_codes": [
     "UNSUPPORTED_PROTOCOL",
     "MALFORMED",
@@ -44,12 +44,12 @@
     "vision"
   ],
   "artifacts": {
-    "base": "https://github.com/HiTechLabTN/genio/releases/tag/v5.0.0",
-    "archive": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/genio-5.0.0.tar.gz",
-    "checksum": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/genio-5.0.0.tar.gz.sha256",
-    "manifest": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/genio-5.0.0.release.json",
-    "sbom": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/sbom.json",
-    "docker": "ghcr.io/hitechlabtn/genio:5.0.0"
+    "base": "https://github.com/HiTechLabTN/genio/releases/tag/v5.1.0",
+    "archive": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/genio-5.1.0.tar.gz",
+    "checksum": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/genio-5.1.0.tar.gz.sha256",
+    "manifest": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/genio-5.1.0.release.json",
+    "sbom": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/sbom.json",
+    "docker": "ghcr.io/hitechlabtn/genio:5.1.0"
   },
   "platforms": {
     "linux": {
@@ -62,7 +62,7 @@
     },
     "docker": {
       "status": "supported",
-      "image": "ghcr.io/hitechlabtn/genio:5.0.0"
+      "image": "ghcr.io/hitechlabtn/genio:5.1.0"
     },
     "windows": {
       "status": "unavailable",
@@ -77,28 +77,32 @@
       "reason": "APK requires release signing secrets (external)"
     }
   },
-  "release_notes": "- Smart installer (`installer/genio`): install/doctor/status/repair/\n  update/rollback/uninstall, manifests, backups, port detection.\n- Release archives `.tar.g\n\n- VODER `language=\"ar\"` 500 → default `auto` + explicit 422.\n- Strict-mode keyless boot refused (boot guard + tests).\n- CI: pinned ruff, portable test paths, Playwright browsers, missing\n  PWA asset, sibling-path guard.\n- Docker context: secrets/weights excluded (proven).",
+  "release_notes": "- Multi-user accounts on SQLite (`state/accounts.db`, override\n  `GENIO_ACCOUNTS_DB`): keys stored as SHA-256 hashes only, raw `gk_…` keys\n  are shown/emailed once and never returned by HTTP afterwards.\n- Admin roles for `a\n\n- CI/dependency checks stabili",
   "public_release": {
-    "appimage": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/genio-client_4.3.0_amd64.AppImage",
-    "appimage_sha256": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/genio-client_4.3.0_amd64.AppImage.sha256",
-    "deb": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/genio-client_4.3.0_amd64.deb",
-    "deb_sha256": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/genio-client_4.3.0_amd64.deb.sha256",
-    "docker": "ghcr.io/hitechlabtn/genio:5.0.0",
-    "manifest": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/genio-5.0.0.manifest.json",
-    "notes": "https://github.com/HiTechLabTN/genio/releases/tag/v5.0.0",
-    "sbom": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/sbom.json",
-    "sha256": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/genio-5.0.0.tar.gz.sha256",
-    "tag": "v5.0.0",
-    "tarball": "https://github.com/HiTechLabTN/genio/releases/download/v5.0.0/genio-5.0.0.tar.gz"
+    "appimage": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/genio-client_5.1.0_amd64.AppImage",
+    "appimage_sha256": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/genio-client_5.1.0_amd64.AppImage.sha256",
+    "deb": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/genio-client_5.1.0_amd64.deb",
+    "deb_sha256": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/genio-client_5.1.0_amd64.deb.sha256",
+    "docker": "ghcr.io/hitechlabtn/genio:5.1.0",
+    "manifest": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/genio-5.1.0.manifest.json",
+    "notes": "https://github.com/HiTechLabTN/genio/releases/tag/v5.1.0",
+    "sbom": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/sbom.json",
+    "sha256": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/genio-5.1.0.tar.gz.sha256",
+    "tag": "v5.1.0",
+    "tarball": "https://github.com/HiTechLabTN/genio/releases/download/v5.1.0/genio-5.1.0.tar.gz"
   },
   "known_limitations": [
-    "1. No installable Python package (CWD pinned per launch vector).",
-    "2. Voice/systemd clean-room partial (optional/shared host).",
-    "3. Sandbox-in-Docker needs socket mount (documented, fail-closed w/o).",
-    "4. Network required for pip/npm.",
-    "5. Non-git update = file swap.",
-    "6. `release-binaries.yml` hardened, Android build needs secrets.",
-    "7. No Docker registry push (no infra) — build locally, digest recorded.",
-    "8. Desktop/mobile apps consume HTTP API+WS only (no builds here)."
+    "1. No SMTP credentials ship with the repository; until `GENIO_SMTP_*` is configured, keys and notifications stay in the local `state/mail_outbox/` fallback.",
+    "2. No automatic payment gateway yet: subscriptions are validated manually by an admin (`d17`, `bank_transfer`, `cash`, `other`).",
+    "3. No dedicated generative media engine: member content creation uses existing allowlisted tools (`USER_ALLOWED_TOOLS`, default `social_post`).",
+    "4. Android release signing requires external secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`); debug signing is refused.",
+    "5. Windows EXE is built by GitHub Actions `windows-latest` and is unsigned unless a code-signing certificate is configured.",
+    "6. macOS and iOS builds are unavailable (toolchain and signing absent).",
+    "7. Tauri updater artifacts require `TAURI_SIGNING_PRIVATE_KEY*` secrets in GitHub and a published `latest.json`.",
+    "8. Docker image publication to GHCR requires package write access (`packages: write` and package settings).",
+    "9. Single-host SQLite state: no high-availability or multi-node clustering.",
+    "10. No installable Python package (CWD pinned per launch vector).",
+    "11. HiTech-OS daemon integration contract is ready, implementation pending OS-side.",
+    "12. Offline task execution is not supported (offline shell only for cached routes)."
   ]
 }

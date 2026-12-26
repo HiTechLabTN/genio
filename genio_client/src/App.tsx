@@ -17,6 +17,9 @@ import IslamicPatterns from "./components/background/IslamicPatterns";
 import TelemetryBar from "./components/TelemetryBar";
 import { useTaskNotifications } from "./desktop/notifications";
 import UnifiedShell from "./unified/UnifiedShell";
+import CommandCenter from "./components/CommandCenter";
+import KeyGate from "./components/KeyGate";
+import { Loader2 } from "lucide-react";
 import IntroCinematic from "./components/intro/IntroCinematic";
 import CinematicPortalSplash from "./components/layout/CinematicPortalSplash";
 import CinematicAvatar from "./components/CinematicAvatar";
@@ -76,6 +79,49 @@ function isSmokeSeed(): boolean {
   }
 }
 
+/** Harmless loading veil while the API-key probe runs (no legacy UI flash). */
+function BootVeil() {
+  return (
+    <div className="flex h-[100dvh] w-full flex-col items-center justify-center gap-3 bg-[#020B1E] text-slate-300" dir="rtl">
+      <Loader2 size={22} className="animate-spin text-cyan-300" />
+      <p className="font-mono text-xs tracking-wider text-slate-500">GENIO · جاري التحقق…</p>
+    </div>
+  );
+}
+
+/** True inside the Tauri/Capacitor native shells (remote daemon over tailnet). */
+function isNativeShell(): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as unknown as Record<string, unknown>;
+  return !!(w.__TAURI__ || w.__TAURI_IPC__ || w.__TAURI_INTERNALS__ || (w.Capacitor as { isNative?: boolean } | undefined)?.isNative);
+}
+
+/** API base URL: same-origin on web (nginx/vite proxy), tn:8000 on native. */
+function apiBaseUrl(): string {
+  return isNativeShell() ? "http://tn:8000" : "";
+}
+
+/** Resolve the status probe URL for web (same-origin) or native shell. */
+function statusProbeUrl(): string {
+  return `${apiBaseUrl()}/api/v1/status`;
+}
+
+async function probeApiKey(key: string): Promise<boolean> {
+  try {
+    const res = await fetch(statusProbeUrl(), {
+      headers: key ? { "X-API-Key": key } : undefined,
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return false;
+    const ct = res.headers.get("content-type") ?? "";
+    if (!ct.includes("json")) return false;
+    const doc = (await res.json()) as Record<string, unknown>;
+    return typeof doc.node === "string" || typeof doc.cpu_percent === "number";
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
   const [showGoogleAuth, setShowGoogleAuth] = useState(() => shouldShowGoogleAuth());
   const [showOnboarding, setShowOnboarding] = useState(() => shouldShowOnboarding());
@@ -119,12 +165,12 @@ export default function App() {
   // Partie A — interface mascotte primaire par défaut, bascule technique ↔ mascotte
   // Écran par défaut = Mode technique (vue agent 2D légère, sans canvas 3D
   // lourd). Choix persistant respecté si déjà enregistré.
-  const [interfaceMode, setInterfaceMode] = useState<"mascot" | "technique" | "unified">(() => {
+  const [interfaceMode, setInterfaceMode] = useState<"mascot" | "technique" | "unified" | "command">(() => {
     try {
       const saved = localStorage.getItem("genio.interfaceMode");
-      return saved === "mascot" || saved === "unified" ? saved : "technique";
+      return saved === "mascot" || saved === "unified" || saved === "technique" ? saved : "command";
     } catch {
-      return "technique";
+      return "command";
     }
   });
   useEffect(() => {
@@ -135,8 +181,29 @@ export default function App() {
 
   const [connected, setConnected] = useState(false);
   const [target, setTarget] = useState<ServerNode | null>(null);
+  const [apiKey, setApiKey] = useState<string>(() => {
+    try {
+      return localStorage.getItem("genio.apiKey") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  // null = probing, false = access granted (open backend or valid key), true = key required.
+  const [needsKey, setNeedsKey] = useState<boolean | null>(null);
   const hasToken = hasGoogleAuth();
   const isGeminiCloud = !connected;
+
+  useEffect(() => {
+    let alive = true;
+    setNeedsKey(null);
+    void probeApiKey(apiKey).then((ok) => {
+      if (!alive) return;
+      setNeedsKey(!ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [apiKey]);
 
   const {
     status: wsStatus,
@@ -376,6 +443,7 @@ export default function App() {
 
   useEffect(() => {
     if (!splashReady) return;
+    if (needsKey !== false) return;
     if (connected) return;
     let alive = true;
     // Local preview/dev page → default to the local daemon (reached via the
@@ -384,9 +452,9 @@ export default function App() {
     const localPage = isLocalPage();
     const defaultNode: ServerNode = !isNative
       ? (localPage
-        ? { id: "tn-local", label: "TN Server (local)", host: "127.0.0.1", port: 8000 }
-        : { id: "hitech-cloud", label: "HiTech Cloud", host: "genio.hitech.tn", port: 443 })
-      : { id: "tn", label: "TN Server", host: "tn", port: 8000 };
+        ? { id: "tn-local", label: "TN Server (local)", host: "127.0.0.1", port: 8000, key: apiKey || undefined }
+        : { id: "hitech-cloud", label: "HiTech Cloud", host: "genio.hitech.tn", port: 443, key: apiKey || undefined })
+      : { id: "tn", label: "TN Server", host: "tn", port: 8000, key: apiKey || undefined };
     const statusUrl = !isNative ? "/api/v1/status" : `http://${defaultNode.host}:${defaultNode.port}/api/v1/status`;
     // Closure gate (recovery): single-shot connect left the app red
     // forever if the attempt landed in a backend downtime window.
@@ -397,7 +465,7 @@ export default function App() {
       if (!alive) return;
       const ctrl = new AbortController();
       const to = window.setTimeout(() => ctrl.abort(), 2500);
-      fetch(statusUrl, { signal: ctrl.signal })
+      fetch(statusUrl, { signal: ctrl.signal, headers: apiKey ? { "X-API-Key": apiKey } : undefined })
       .then(async (r) => {
         clearTimeout(to);
         if (!alive) return;
@@ -430,7 +498,7 @@ export default function App() {
       alive = false;
       window.clearInterval(retryId);
     };
-  }, [splashReady, connected, connect, isNative]);
+  }, [splashReady, connected, connect, isNative, needsKey, apiKey]);
 
   useEffect(() => {
     if (!splashReady) return;
@@ -521,7 +589,8 @@ export default function App() {
     if (!text && fabAttachments.length === 0) return;
     // Surface a dead socket immediately in Tunisian instead of eternal
     // "thinking": sendPrompt returns false when nothing was transmitted.
-    const ok = text ? handleSendPrompt(text, fabAttachments.length ? fabAttachments : undefined) : true;
+    const outgoing = text || "شوف الملفات المرفقة وعطيني الملخّص";
+    const ok = handleSendPrompt(outgoing, fabAttachments.length ? fabAttachments : undefined);
     setFabSendError(ok ? null : mapError(lang, "network").friendly);
     setFabValue("");
     setFabAttachments([]);
@@ -645,6 +714,95 @@ export default function App() {
     void telemetry;
     void healthStatus;
   }, [telemetry, healthStatus]);
+
+  async function unlockWithKey(draft: string): Promise<boolean> {
+    const key = draft.trim();
+    const ok = await probeApiKey(key);
+    if (!ok) return false;
+    try {
+      localStorage.setItem("genio.apiKey", key);
+    } catch {
+      /* storage unavailable — session-only key */
+    }
+    setApiKey(key);
+    setNeedsKey(false);
+    return true;
+  }
+
+  function forgetKey() {
+    voice.stop();
+    try {
+      localStorage.removeItem("genio.apiKey");
+    } catch {
+      /* ignore */
+    }
+    disconnect();
+    setConnected(false);
+    setTarget(null);
+    setApiKey("");
+    setNeedsKey(true);
+  }
+
+  // Boot veil while the key/status probe runs — never flash a cluttered UI.
+  if (needsKey === null) return <BootVeil />;
+  // Locked backend: minimal mobile-first key gate before ANY mode (legacy included).
+  if (needsKey) return <KeyGate onUnlock={unlockWithKey} apiBase={apiBaseUrl()} />;
+
+  // Default experience: Command Center (derja RTL, mobile-first, live metrics).
+  if (interfaceMode === "command") {
+    return (
+      <CommandCenter
+        chat={chat ?? []}
+        connected={connected}
+        agentStatus={agentStatus}
+        telemetry={telemetry ?? null}
+        pendingApproval={pendingApproval}
+        onSend={(text, attachments) => handleSendPrompt(text, attachments)}
+        onApprove={approve}
+        onKill={() => {
+          kill();
+        }}
+        onReconnect={() => {
+          if (target) void connect(target);
+        }}
+        onForgetKey={forgetKey}
+        onSwitchMode={(mode) => setInterfaceMode(mode)}
+        onSpeak={(text) => {
+          if (hasArabicScript(text)) {
+            void speakArabic(text).then((res) => {
+              if (!res.ok) voice.speak(text);
+            });
+          } else {
+            void speakViaVoder(text);
+          }
+        }}
+        inputValue={fabValue}
+        onInputChange={setFabValue}
+        inputRef={fabInputRef}
+        onSubmit={fabHandleSubmit}
+        onInputKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            fabHandleSubmit();
+          }
+        }}
+        onMic={() => {
+          if (Date.now() - (micTouchTsRef.current || 0) < 800) return;
+          void fabToggleMic();
+        }}
+        recording={fabRecording}
+        recTimer={fabRecTimer}
+        micError={fabMicError}
+        sendError={fabSendError}
+        attachments={fabAttachments}
+        onRemoveAttachment={fabRemoveAttachment}
+        onFileChange={fabHandleFile}
+        onDrop={fabHandleDrop}
+        apiKey={apiKey}
+        apiBase={apiBaseUrl()}
+      />
+    );
+  }
 
   if (showGoogleAuth) {
     return (

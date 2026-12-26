@@ -3,7 +3,7 @@
  * Reads ONLY authoritative sources, writes genio_client/src/product-data.json:
  *   repo/VERSION, installer/__init__ (INSTALLER_VERSION),
  *   genio_client/package.json, schemas/openapi-genio.json, schemas/ipc-v1.json,
- *   docs/release/RELEASE_NOTES_4.1.0.md, docs/release/KNOWN_LIMITATIONS_4.1.0.md,
+ *   docs/release/RELEASE_NOTES_5.1.0.md, docs/release/KNOWN_LIMITATIONS_5.1.0.md,
  *   docs/ipc + capabilities (static list mirrors capabilities.py probes),
  *   release asset URLs for the current VERSION (GitHub release convention).
  * Fails closed on missing source. `node gen-product-data.mjs --check`
@@ -34,8 +34,8 @@ if (!installerVersion) throw new Error("INSTALLER_VERSION not found");
 const clientPkg = json("genio_client/package.json");
 const openapi = json("schemas/openapi-genio.json");
 const ipc = json("schemas/ipc-v1.json");
-const notes = read("docs/release/RELEASE_NOTES_4.1.0.md");
-const limits = read("docs/release/KNOWN_LIMITATIONS_4.1.0.md");
+const notes = read("docs/release/RELEASE_NOTES_5.1.0.md");
+const limits = read("docs/release/KNOWN_LIMITATIONS_5.1.0.md");
 const publicRelease = json("docs/releases/PUBLIC_RELEASE.json");
 
 const data = {

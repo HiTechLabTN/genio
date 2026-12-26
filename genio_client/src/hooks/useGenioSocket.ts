@@ -405,11 +405,6 @@ export function useGenioSocket(): UseGenioSocket {
       sseRef.current = controller;
       streamTelemetry(target, setTelemetry, controller.signal).catch(() => {});
 
-      // Clean user-friendly badge — no raw URL/port leakage
-      setChat((prev) => [
-        ...prev.slice(-299),
-        { type: "answer", text: `متصل — Genio جاهز` },
-      ]);
       return true;
     },
     [disconnect, scheduleReconnect],
